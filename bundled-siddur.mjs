@@ -11,7 +11,8 @@ const requests = new Map()
 
 function request(name, type) {
   if (!requests.has(name)) requests.set(name,(async()=>{
-    const revision = /^(ashkenaz|sefard|mizrach)/.test(name) ? '?v=2' : ''
+    const revision = /^(ashkenaz|sefard|mizrach)\.bin$/.test(name) ? '?v=3'
+      : name.endsWith('-sources.bin') ? '?v=2' : ''
     const response = await fetch(new URL('./siddur-data/'+name+revision,import.meta.url))
     if (!response.ok) throw new Error('נתוני הסידור לא נטענו.')
     if (name.endsWith('.json')) return response.json()
@@ -89,7 +90,8 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     }
     const expandable = optional || name.includes('Korbanot') || ['Offerings','Incense Offering'].includes(name) || name.startsWith('VeYir')
     const open = !expandable || expanded.has(name)
-    heading(label,expandable ? name : undefined)
+    const minchaEnding = service==='mincha' && (name==='Tachanun' || name==='Vidui') && !day.includes('tachanun')
+    heading(minchaEnding ? 'סיום התפילה' : label,expandable ? name : undefined)
     if (service==='mincha' && ['Korbanot','Offerings'].includes(name)) {
       const sefard=nusach==='sefard', ashrei=sefard?22:11, kaddish=sefard?23:14
       if (rows.length<=kaddish) { if (open) append(rows); continue }

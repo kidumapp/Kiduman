@@ -1,10 +1,10 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=2'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=3'
 import {accentedQuotes, prayerLinks, sourcesForRow} from './siddur-sources.mjs?v=2'
-import {readerIcon} from './reader-icons.mjs?v=4'
+import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
 import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=6'
 
-import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=6'
+import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=7'
 
 import {commentaries, onkelos, passageRefs, selectCommentaries, syncedComposition, torahReferences} from './reader-content.mjs?v=7'
 
@@ -654,10 +654,14 @@ async function togglePrayerSection(state,key,anchor) {
   refreshReadingRail(state)
 }
 
-function showPrayerContents(state) {
-  const content=readerDialog('תוכן עניינים')
+function appendPrayerContents(state,content) {
   for (const row of state.rows.filter(item=>item.heading && !item.toggle?.startsWith('repetition:')))
-    content.append(button(row.text,()=>{toolsDialog.close();jumpTo(state,row.offset)},'siddur-toc'))
+    content.append(button(row.text,()=>{
+      toolsDialog.close()
+      if (!siddurOptions.headings && row.toggle && !prayerExpanded.has(row.toggle))
+        return togglePrayerSection(state,row.toggle,row.offset)
+      jumpTo(state,row.offset)
+    },'siddur-toc'))
 }
 
 async function saved(ticket) {
@@ -767,7 +771,7 @@ async function renderReader(entry, ticket) {
   if (ticket !== revision) return
   const mark = synced?.updatedAt > (local?.updatedAt || 0)
     ? anchorOffset(raw, synced) ?? (entry.syncTab && synced.offset < raw.length ? synced.offset : local?.offset ?? 0) : local?.offset || 0
-  const state = {entry, article, rows, raw, key, mark, viewed:false, page:0,
+  const state = {entry, article, rows, raw, key, mark, positionChanges:[], viewed:false, page:0,
     refs:entry.bundled ? [] : passageRefs(entry),mode:entry.syncedMode?.mode || 'source',extras:entry.syncedMode?.extras || new Map(),
     sourceStyle:entry.syncedMode?.sourceStyle,
     recipes:new Map(entry.syncedRecipes), edits:{}, layout:readerPanel,
@@ -807,13 +811,8 @@ async function renderReader(entry, ticket) {
     },'primary')
     actions.append(state.completion,state.advance)
   }
-  const jump = button('המשך מהמקום האחרון', () => jumpTo(state, state.mark))
-  jump.disabled = !mark
-  actions.prepend(jump)
-  state.jump = jump
   const top = node('div', '', {className:'inline'})
-  if (entry.bundled) top.append(link('בחירת תפילה','#siddur/'+entry.edition),button('תוכן עניינים',()=>showPrayerContents(state)))
-  else if (entry.type === 'prayer') top.append(link('תוכן עניינים', '#siddur'))
+  if (!entry.bundled && entry.type === 'prayer') top.append(link('תוכן עניינים', '#siddur'))
   if (entry.type === 'library' && entry.prev) top.append(button('הקטע הקודם', () => openRef(entry.prev)))
   if (entry.type === 'library' && entry.next) top.append(button('הקטע הבא', () => openRef(entry.next)))
   if (top.childElementCount) actions.prepend(top)
@@ -1001,17 +1000,25 @@ function renderPage(state, target) {
 }
 
 function jumpTo(state, offset) {
-  const target = rowOffset(state.rows, offset)
+  let target = rowOffset(state.rows, offset)
+  if (state.entry.bundled && !siddurOptions.headings && state.rows[target]?.heading) {
+    const next = state.rows.findIndex((row,index) => index > target && !row.heading && (siddurOptions.notes || !row.note))
+    if (next !== -1) target = next
+  }
   renderPage(state, target)
   state.article.children[target % 80]?.scrollIntoView({block:'start'})
 }
 
-async function pin(state, offset) {
+async function pin(state, offset, remember = true) {
   if (offset === state.mark && state.viewed) return
+  if (remember && offset !== state.mark) {
+    const now = Date.now()
+    state.positionChanges = state.positionChanges.filter(change => change.at > now - 60000)
+    state.positionChanges.push({at:now,offset:state.mark})
+  }
   state.mark = offset
   state.viewed = true
   for (const row of state.article.children) row.classList.toggle('last-position', Number(row.dataset.offset) === offset)
-  state.jump.disabled = !offset
   updateReaderProgress(state)
   await write(state.key, {offset, updatedAt:Date.now()})
   const anchor = state.entry.type === 'personal' ? '' : state.raw.slice(offset, offset + 100).replace(/[\u0591-\u05c7]/g, '').replace(/\s+/g, ' ').trim()
@@ -1302,7 +1309,21 @@ function findInReader(state) {
 }
 
 function showBookmarks(state) {
-  const content = readerDialog('סימניות')
+  const hasContents = state.entry.bundled && state.rows.some(row => row.heading)
+  const content = readerDialog(hasContents ? 'סימניות ותוכן עניינים' : 'סימניות')
+  if (hasContents) {
+    const contents = node('details','')
+    contents.open = true
+    contents.append(node('summary','תוכן עניינים'))
+    appendPrayerContents(state,contents)
+    const saved = node('details','')
+    saved.append(node('summary','סימניות אישיות'))
+    content.append(contents,saved)
+    renderBookmarks(state,saved)
+  } else renderBookmarks(state,content)
+}
+
+function renderBookmarks(state,content) {
   const list = node('ul', '', {className:'bookmark-list'})
   const render = () => {
     list.replaceChildren()
@@ -1734,8 +1755,8 @@ async function editComposition(state,available, tab = 'combined') {
     }
     const title=node('input','',{value:old?.title||'פירוש משולב',maxLength:100})
     const layout=select([['verse','אחרי הפסוק'],['quotes','לפי ציטוטים'],...(old?.layout==='whole'?[['whole','אחרי הפסוק במלואו']]:[])],old?.layout||'verse')
-    const font=select([['','גופן הקריאה'],['system','גופן מערכת'],['serif','גופן ספרותי'],
-      ['sans','ללא תגים'],['david_libre','דוד ליברה'],['semi_stam','שלמה סמי־סת״ם']],old?.font||'')
+    const font=select([['','גופן הקריאה'],['system','גופן מערכת'],['serif','Noto Serif Hebrew (טעמים)'],
+      ['sans','Noto Sans Hebrew (טעמים)'],['david_libre','דוד ליברה'],['semi_stam','שלמה סמי־סת״ם']],old?.font||'')
     const choice=select([['','בחר פירוש'],...[...candidates.values()].map(part=>[part.id,part.name])],'')
     const list=node('div','')
     const appearance=(field,style,commentary)=>{
@@ -1922,14 +1943,45 @@ function movementTools(state) {
   return tools
 }
 
+function showPositionTools(state) {
+  const content = readerDialog('מיקום וסימוני קריאה')
+  const changes = state.positionChanges.filter(change => change.at > Date.now() - 60000)
+  const action = (label, work) => button(label, () => {
+    toolsDialog.close()
+    return work()
+  })
+  const last = action('מעבר למיקום האחרון', () => jumpTo(state,state.mark))
+  const reset = action('איפוס מיקום הקריאה', async () => {
+    await pin(state,0)
+    status('מיקום הקריאה אופס.')
+  })
+  const undo = action('ביטול שינויי מיקום מהדקה האחרונה', async () => {
+    state.positionChanges = []
+    await pin(state,changes[0].offset,false)
+    status('מיקום הקריאה הקודם שוחזר.')
+  })
+  last.disabled = reset.disabled = !state.mark
+  undo.disabled = !changes.length
+  const mark = action('סימון המיקום הנוכחי', async () => {
+    await pin(state,currentOffset(state))
+    status('מיקום הקריאה סומן.')
+  })
+  const automatic = action(preferences.autoPosition ? 'השהיית סימון אוטומטי' : 'הפעלת סימון אוטומטי', () => {
+    preferences.autoPosition = !preferences.autoPosition
+    return saveDesign('autoPosition')
+  })
+  const actions = node('div','',{className:'controls'})
+  actions.append(last,mark,automatic,undo,reset)
+  content.append(actions)
+}
+
 function readerControls(state) {
   const controls = [
     ...(!document.body.classList.contains('reading-fullscreen') ? [iconTool('home','בית',readerHome)] : []),
     iconTool('appearance','הגדרות קריאה',()=>readingSettings.showModal()),
     iconTool('search','חיפוש בטקסט',()=>findInReader(state)),
-    iconTool('bookmark','סימניות',()=>showBookmarks(state)),
-    iconTool('mark','סימון מיקום',async()=>{await pin(state,currentOffset(state));status('מיקום הקריאה סומן.')}),
-    iconTool('history','המיקום האחרון',()=>jumpTo(state,state.mark)),
+    iconTool('bookmark',state.entry.bundled?'סימניות ותוכן עניינים':'סימניות',()=>showBookmarks(state)),
+    iconTool('mark','מיקום וסימוני קריאה',()=>showPositionTools(state)),
     iconTool('share','שיתוף הטקסט',()=>shareContent({title:state.entry.title,text:window.getSelection()?.toString()||state.raw})),
     iconTool(speaking?.state===state?'stop':'audio',speaking?.state===state?'עצירת הקראה':'הקראה',()=>readAloud(state,state.aloud)),
     iconTool('headings',preferences.addressStyle==='hidden'?'הצגת מראי מקום':'הסתרת מראי מקום',()=>{
@@ -1940,11 +1992,14 @@ function readerControls(state) {
       preferences.vocalization=preferences.vocalization==='all'?'vowels':'all'
       return saveDesign('vocalization')
     })]),
-    iconTool('auto',preferences.autoPosition?'השהיית סימון אוטומטי':'הפעלת סימון אוטומטי',()=>{
-      preferences.autoPosition=!preferences.autoPosition
-      return saveDesign('autoPosition')
+    iconTool('sync','סנכרון עכשיו',async()=>{
+      if (!await connection()) {
+        settings.showModal()
+        return syncUI()
+      }
+      const message = await syncNow()
+      if (message) status(message)
     }),
-    iconTool('sync','סנכרון עכשיו',syncNow),
     ...movementTools(state)
   ]
   if (speaking?.state===state) for (const delta of [-.1,.1]) controls.push(
@@ -1962,7 +2017,6 @@ function readerControls(state) {
     controls.unshift(
       iconTool('prayer','הגדרות תפילה',()=>readerDialog('הגדרות תפילה')
         .append(siddurControls(state.entry.edition,{},()=>reloadPrayer(state),state.entry.prayer,state))),
-      iconTool('headings','תוכן עניינים',()=>showPrayerContents(state)),
       iconTool('headings',siddurOptions.headings?'הסתרת כותרות':'הצגת כותרות',
         ()=>setSiddurOption('headings',!siddurOptions.headings,redraw)),
       iconTool('passage','מקורות ופירושים בסידור',()=>siddurSources(state)),
@@ -2093,11 +2147,15 @@ async function syncNow() {
   try {
     const synced = await synchronize()
     if (synced) await syncBrowserReminders()
-    await syncUI(synced ? 'הסנכרון הושלם.' : undefined)
+    const message = synced ? 'הסנכרון הושלם.' : undefined
+    await syncUI(message)
     if (synced && reader?.dayButtons) await refreshStudyHeader(reader)
     if (synced && (location.hash === '#continue' || location.hash.startsWith('#tasks'))) await show()
+    return message
   } catch (error) {
-    await syncUI(error.message || 'הסנכרון לא הושלם.')
+    const message = error.message || 'הסנכרון לא הושלם.'
+    await syncUI(message)
+    return message
   }
 }
 
