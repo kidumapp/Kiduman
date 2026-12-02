@@ -27,6 +27,23 @@ export const loadSiddurCalendar = () => request('calendar.bin','binary')
 const publicRow = condition => condition.split('&').includes('congregation')
 const amidahNames = ['Amidah','Amida','Mussaf']
 const accentMarks = /[\u0591-\u05af]/gu
+// Offsets in the shared Metsudah paragraph with its inline accents removed.
+// Matched letter by letter to Leviticus 6:1–6, Miqra according to the Masorah.
+const terumatHadeshen = '89009cb9534d0d7f7d0cdbe9b5654df2502bc2dc41da2708e9e70bd3ac2e1727'
+const terumatAccents = [
+  [9,"֥"], [17,"֖"], [27,"֥"], [40,"֤"], [53,"֙"], [65,"֣"], [73,"֔"], [77,"֥"], [86,"֖"],
+  [94,"֑"], [98,"֣"], [107,"֡"], [112,"֩"], [120,"֨"], [137,"֤"], [151,"֙"], [156,"֙"], [167,"֔"],
+  [175,"֥"], [189,"֖"], [194,"֥"], [212,"֨"], [222,"֜"], [228,"֣"], [233,"֗"], [250,"֮"], [258,"֣"],
+  [274,"֒"], [281,"֣"], [294,"֗"], [304,"֨"], [312,"֥"], [318,"֛"], [331,"֖"], [348,"֑"], [357,"֕"],
+  [363,"֖"], [390,"֙"], [402,"֔"], [411,"֖"], [421,"֣"], [430,"֑"], [440,"֤"], [453,"֙"], [457,"֙"],
+  [465,"֣"], [478,"֔"], [487,"֖"], [505,"֨"], [523,"֤"], [539,"֙"], [542,"֣"], [551,"֔"], [559,"֨"],
+  [566,"֧"], [577,"֛"], [583,"֖"], [593,"֣"], [604,"֑"], [614,"֤"], [622,"֙"], [625,"֙"], [632,"֔"],
+  [642,"֥"], [650,"֖"], [660,"֥"], [678,"֗"], [686,"֛"], [695,"֥"], [712,"֖"], [717,"֥"]
+]
+const terumatSources = [
+  ['Leviticus 6:1-6','ויקרא ו׳:א׳–ו׳'],
+  ['Olat Reiyah, Korbanot 11-21','עולת ראיה על תרומת הדשן']
+]
 
 function amidahCondition(prayer, nusach, slot, original) {
   if (prayer==='mincha') {
@@ -44,6 +61,24 @@ function amidahCondition(prayer, nusach, slot, original) {
   if (prayer==='arvit' && nusach==='mizrach' && slot===31) return 'tishaBav'
   return original
 }
+
+const ashkenazPreparatorySections = [
+  [86,'עקדת יצחק','Akedah'],
+  [89,'לעולם יהא אדם','Morning Supplications'],
+  [93,'קריאת שמע','The Shema'],
+  [97,'אתה הוא עד שלא נברא העולם','Morning Supplications'],
+  [99,'קרבנות','Korbanot'],
+  [100,'פרשת הכיור','Korbanot'],
+  [101,'תרומת הדשן','Korbanot'],
+  [103,'פרשת התמיד','Korbanot'],
+  [109,'פטום הקטורת','Incense Offering'],
+  [118,'סדר המערכה','Korbanot'],
+  [119,'אנא בכח','Korbanot'],
+  [120,'ריבון העולמים','Korbanot'],
+  [123,'איזהו מקומן','Eizehu Mekoman'],
+  [132,'ברייתא דרבי ישמעאל','B\'raita d\'Rabi Yishmael'],
+  [146,'קדיש דרבנן','Kaddish']
+]
 
 export function projectPrayer(edition, nusach, prayer, day, options) {
   const result = []
@@ -66,7 +101,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     if (["Additions for Motza'ei Shabbat",'Motzaei Shabbat'].includes(name) && !day.includes('motzaeiShabbat')) continue
     let order = 0
     const position = () => sectionIndex * 2048 + order++
-    const heading = (text,toggle) => result.push({text,heading:true,stable:position(),toggle})
+    const heading = (text,toggle) => result.push({text,heading:true,stable:position(),toggle,sectionName:name})
     const append = (body, includePublic=publicPrayer, start=0) => body.forEach((row,index)=>{
       const stable=position()
       let [rule,text,noteRanges,wedding]=typeof row==='string'?['',row]:row
@@ -82,7 +117,10 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
         if (publicRow(rule) && text.includes('בעשי')) {text=text.slice(0,text.indexOf('בעשי')).trim();noteRanges=null}
       }
       if (!text || !includes(rule) || publicRow(rule) && !includePublic) return
-      result.push({text,stable,note,noteRanges,rain:rule==='mentionRain'||rule==='askRain'})
+      const subsection = nusach==='ashkenaz' && service==='shacharit' && name==='Preparatory Prayers'
+        ? ashkenazPreparatorySections.findLast(([from])=>start+index>=from) : undefined
+      result.push({text,stable,note,noteRanges,sectionName:subsection?.[2] || name,sectionHeading:subsection?.[1],
+        rain:rule==='mentionRain'||rule==='askRain'})
     })
     const part = (from,to,title,includePublic=publicPrayer)=>{
       heading(title)
@@ -139,13 +177,14 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
 }
 
 export function displayPrayerRow(row, accents) {
+  const body=row.replaceAccents ? row.text.replace(accentMarks,'') : row.text
   let from=0, value=''
   if (accents) {
     for (const [position,mark] of row.accents || []) {
-      value += row.text.slice(from,position)+mark
+      value += body.slice(from,position)+mark
       from=position
     }
-    return value+row.text.slice(from)
+    return value+body.slice(from)
   }
   return row.text.replace(accents === false ? accentMarks : /$^/gu,'')
 }
@@ -162,8 +201,12 @@ export async function bundledPrayer(nusach, prayer, day, options) {
   const rows=journey ? [{text:journey.text,stable:0}] : projectPrayer(edition,nusach,prayer,day,options)
   await Promise.all(rows.map(async row=>{
     if (row.heading || row.note) return
-    const match=links[await digest(row.text)]
-    if (match) [row.linkedSources,row.accents]=match
+    const key=await digest(row.text)
+    if (key===terumatHadeshen) {
+      row.linkedSources=terumatSources
+      row.accents=terumatAccents
+      row.replaceAccents=true
+    } else if (links[key]) [row.linkedSources,row.accents]=links[key]
   }))
   return {rows, version:journey?.version || edition.source.versionTitle,license:journey?.license || edition.source.license,
     sourceRef:journey?.ref || edition.source.title,

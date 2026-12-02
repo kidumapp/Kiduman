@@ -1,5 +1,5 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=3'
-import {accentedQuotes, prayerLinks, sourcesForRow} from './siddur-sources.mjs?v=2'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=4'
+import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
 import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=7'
@@ -31,6 +31,7 @@ let reader = null
 let dailyDate = localDate(zone())
 let selectedNusach = await read('nusach').catch(() => null) || nusach[0][1]
 let syncTimer
+let siteSync
 
 function node(tag, value, properties = {}) {
   return Object.assign(document.createElement(tag), {textContent: value, ...properties})
@@ -261,6 +262,7 @@ async function tasks(ticket, date = localDate(zone())) {
 const reminderPrefix = 'local-reminder:'
 let reminderCheck
 let reminderSync
+let reminderListRequest = 0
 
 async function localReminders() {
   const stored = await keys(reminderPrefix,reminderPrefix + '\uffff')
@@ -327,11 +329,12 @@ async function reminders(ticket) {
 async function refreshReminders(ticket) {
   const container = $('#reminder-list')
   if (!container) return
+  const request = ++reminderListRequest
   const [items, remote] = await Promise.all([
     localReminders(),
     browserTasks().then(tasks => ({tasks}), error => ({error}))
   ])
-  if (ticket !== revision || !container.isConnected) return
+  if (ticket !== revision || request !== reminderListRequest || !container.isConnected) return
   const cloud = new Map((remote.tasks || []).filter(item => item.kind === 'REMINDER').map(item => [item.id,item]))
   const byId = new Map(items.map(item => [item.id,item]))
   for (const [id, item] of cloud) byId.set(id,item)
@@ -1076,7 +1079,7 @@ window.addEventListener('scroll', () => {
   }, 240)
 }, {passive:true})
 
-async function show() {
+async function show(syncOnEntry = true) {
   const ticket = ++revision
   stopSpeech()
   if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
@@ -1103,8 +1106,11 @@ async function show() {
     await daily(ticket, date, program && decodeURIComponent(program))
     return
   }
-  if (route === 'reminders') return reminders(ticket)
-  if (route === 'tasks') return tasks(ticket, /^\d{4}-\d{2}-\d{2}$/.test(parameter) ? parameter : undefined)
+  if (route === 'reminders' || route === 'tasks') {
+    if (syncOnEntry) startAutomaticSync()
+    return route === 'reminders' ? reminders(ticket)
+      : tasks(ticket, /^\d{4}-\d{2}-\d{2}$/.test(parameter) ? parameter : undefined)
+  }
   if (route === 'continue') return syncedStudy(ticket, parameter)
   if (route === 'siddur') return siddur(ticket, parameter)
   if (route === 'saved' && !parameter) return saved(ticket)
@@ -1219,47 +1225,99 @@ async function toggleSiddurAccents(state) {
   status()
 }
 
-async function siddurSources(state,selected) {
-  const row=selected || state.rows[rowOffset(state.rows,currentOffset(state))]
-  const content=readerDialog('מקורות ופירושים בסידור')
-  content.append(node('p',displayReadingText(row.text)))
-  if (state.entry.bundled && !row.linkedSources?.length) {
-    const rows=state.rows.filter(item=>item.linkedSources?.length)
-    content.replaceChildren()
-    if (!rows.length) content.append(node('p','אין מקורות מקושרים מספריא לתפילה הזאת.'))
-    else for (const candidate of rows) content.append(button(candidate.text.slice(0,90),()=>siddurSources(state,candidate),'siddur-toc'))
+function prayerSections(state) {
+  const sections = []
+  let section
+  for (const row of state.rows) {
+    if (!section || row.heading || row.sectionHeading && row.sectionHeading!==section.title) {
+      const title = row.sectionHeading || (row.heading ? row.text : state.entry.title)
+      section = {start:row.offset,title,source:row.sectionName,rows:[]}
+      sections.push(section)
+    }
+    if (!row.heading && !row.note) section.rows.push(row)
+  }
+  return sections.filter(section => section.rows.length)
+}
+
+async function siddurSources(state, selected) {
+  const sections = prayerSections(state)
+  const offset = selected?.offset ?? currentOffset(state)
+  const section = sections.findLast(item=>item.start<=offset) || sections[0]
+  const content = readerDialog('מקורות ופירושים בסידור')
+  if (!section) {
+    content.append(node('p','אין טקסט להצגה בקטע הזה.'))
     return
   }
-  const report=node('p','טוען מקורות…',{role:'status'})
+  if (sections.length > 1) content.append(selectOption('מקטע בתפילה',
+    sections.map(item=>[String(item.start),item.title]),String(section.start),
+    value=>siddurSources(state,{offset:Number(value)})))
+  content.append(node('h3',section.title))
+  const passage = node('div','',{className:'card'})
+  let current
+  for (const row of section.rows) {
+    const value = state.entry.bundled ? displayPrayerRow(row,siddurOptions.accents)
+      : state.siddurAccents?.get(row.offset) || row.text
+    const paragraph = node('p',displayReadingText(value))
+    if (row.offset === offset) {
+      paragraph.classList.add('last-position')
+      current = paragraph
+    }
+    passage.append(paragraph)
+  }
+  content.append(passage)
+  if (current && current !== passage.firstElementChild) current.scrollIntoView({block:'nearest'})
+
+  const report = node('p','טוען מקורות…',{role:'status'})
   content.append(report)
   try {
-    const anchor=row.sourceRef
-    const matches=row.linkedSources ? row.linkedSources.map(([ref,name])=>({ref,name}))
-      : sourcesForRow(await prayerLinks(anchor || state.entry.canonical || state.entry.ref),row)
+    const matches = new Map()
+    const add = item => { if (!matches.has(item.ref)) matches.set(item.ref,item) }
+    const rows = [...section.rows]
+    const selectedIndex = rows.findIndex(row=>row.offset===offset)
+    if (selectedIndex>0) rows.unshift(...rows.splice(selectedIndex,1))
+    if (state.entry.bundled) {
+      for (const row of rows)
+        for (const [ref,name] of row.linkedSources || []) add({ref,name})
+      for (const item of sectionCommentaries(section.source,section.title)) add(item)
+    } else {
+      const links = await prayerLinks(state.entry.canonical || state.entry.ref)
+      for (const row of rows)
+        for (const item of sourcesForRow(links,row)) add(item)
+    }
     if (!report.isConnected) return
-    report.textContent=matches.length?'':'ספריא אינה מחזירה מקור או פירוש למקום הזה.'
-    const list=node('ul','',{className:'siddur-source-list'})
-    for (const item of matches) {
-      const line=node('li','')
-      line.append(button(item.name,async()=>{
-        const section=readerDialog(item.name)
-        const feedback=node('p','טוען את המקור…',{role:'status'})
-        section.append(feedback)
-        const result=await text(item.ref)
-        if (!feedback.isConnected) return
-        feedback.remove()
-        section.append(...result.rows.slice(0,12).map(item=>node('p',displayReadingText(item.text))))
-        section.append(link('הצגת המקור המלא בספרייה','#read/'+encodeURIComponent(item.ref)))
-        section.lastElementChild.onclick=()=>toolsDialog.close()
-        if (result.rows.some(row=>row.sourceRef)) section.append(iconTool('notes','פירושים למקור',()=>passageCommentaries({
-          ...state,rows:result.rows.map((row,index)=>({...row,offset:index})),
-          refs:[item.ref]
-        },0)))
-        section.append(button('חזרה למקורות בסידור',()=>siddurSources(state,row)))
-      }))
+    report.textContent = matches.size ? '' : 'אין מקורות או פירושים מקושרים למקטע הזה.'
+    if (!matches.size) return
+    const list = node('ul','',{className:'siddur-source-list'})
+    for (const item of matches.values()) {
+      const line = node('li','')
+      if (item.language) {
+        const source = link(item.name+' ('+item.language+')','https://www.sefaria.org/'+encodeURIComponent(item.ref.replaceAll(' ','_')))
+        line.append(source)
+      } else {
+        line.append(button(item.name,async()=>{
+          const source = readerDialog(item.name)
+          const feedback = node('p','טוען את המקור…',{role:'status'})
+          source.append(feedback)
+          try {
+            const result = await text(item.ref)
+            if (!feedback.isConnected) return
+            feedback.remove()
+            source.append(...result.rows.slice(0,12).map(row=>node('p',displayReadingText(row.text))))
+            const full = link('הצגת המקור המלא בספרייה','#read/'+encodeURIComponent(item.ref))
+            full.onclick = ()=>toolsDialog.close()
+            source.append(full)
+            if (result.rows.some(row=>row.sourceRef)) source.append(iconTool('notes','פירושים למקור',()=>passageCommentaries({
+              ...state,rows:result.rows.map((row,index)=>({...row,offset:index})),
+              refs:[item.ref]
+            },0)))
+          } catch (error) { if (feedback.isConnected) feedback.textContent=error.message }
+          if (toolsDialog.open && $('#reader-tool-title').textContent===item.name)
+            source.append(button('חזרה למקטע בתפילה',()=>siddurSources(state,selected || {offset})))
+        }))
+      }
       list.append(line)
     }
-    if (matches.length) content.append(list)
+    content.append(list)
   } catch (error) { if (report.isConnected) report.textContent=error.message }
 }
 
@@ -2174,8 +2232,13 @@ async function syncUI(message) {
   $('#sync-state').textContent = message || (linked ? 'הדפדפן מצומד לקידומן.' : 'חבר את הדפדפן כדי לסנכרן התקדמות בלימוד.')
 }
 
-async function syncNow() {
-  const ticket = revision
+function syncNow() {
+  if (!siteSync) siteSync = runSiteSync().finally(() => { siteSync = null })
+  return siteSync
+}
+
+async function runSiteSync() {
+  if (!await connection()) return
   await syncUI('מסנכרן…')
   try {
     const synced = await synchronize()
@@ -2183,20 +2246,25 @@ async function syncNow() {
     const message = synced ? 'הסנכרון הושלם.' : undefined
     await syncUI(message)
     if (synced && reader?.dayButtons) await refreshStudyHeader(reader)
-    if (synced && (location.hash === '#continue' || location.hash.startsWith('#tasks'))) await show()
+    if (synced && (location.hash === '#continue' || /^#tasks(?:\/|$)/.test(location.hash))) await show(false)
     return message
   } catch (error) {
     const message = error.message || 'הסנכרון לא הושלם.'
     await syncUI(message)
     return message
   } finally {
-    if (ticket === revision && location.hash === '#reminders') await refreshReminders(ticket)
+    if (location.hash === '#reminders') await refreshReminders(revision)
   }
+}
+
+function startAutomaticSync() {
+  clearTimeout(syncTimer)
+  if (navigator.onLine) protect(syncNow)
 }
 
 function scheduleSync() {
   clearTimeout(syncTimer)
-  syncTimer = setTimeout(() => { if (navigator.onLine) protect(syncNow) }, 1400)
+  syncTimer = setTimeout(startAutomaticSync, 1400)
 }
 
 $('#prefs').onclick = () => {
@@ -2261,15 +2329,15 @@ for (const [selector, property] of [['#theme', 'theme'], ['#region', 'region']])
   })
 }
 window.addEventListener('hashchange', () => protect(show))
-window.addEventListener('online', scheduleSync)
+window.addEventListener('online', startAutomaticSync)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return
   protect(checkReminders)
-  if (navigator.onLine) scheduleSync()
+  startAutomaticSync()
 })
 navigator.serviceWorker?.register('./sw.js').catch(() => {})
 applyPreferences()
 setInterval(() => protect(checkReminders),15000)
-await protect(show)
+startAutomaticSync()
+await protect(() => show(false))
 await protect(checkReminders)
-if (await connection().catch(() => null) && navigator.onLine) scheduleSync()

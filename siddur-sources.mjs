@@ -3,12 +3,13 @@ import {api, read, text, write} from './data.mjs?v=5'
 const norm = value=>String(value||'').trim().replace(/_/g,' ').replace(/\s+/g,' ')
 
 export async function prayerLinks(ref) {
-  const key = 'siddur-sources-v1:'+ref
+  const key = 'siddur-sources-v2:'+ref
   const cached = await read(key)
   if (cached) return cached
   const links = await api('links/'+encodeURIComponent(ref)+'?with_text=0')
   if (!Array.isArray(links)) throw new Error('ספריא לא החזירה מקורות לקטע הזה.')
-  const result = links.filter(item=>item.category!=='Liturgy' && item.sourceRef && item.anchorRef)
+  const result = links.filter(item=>item.sourceRef && item.anchorRef &&
+    (item.category!=='Liturgy' || String(item.type).toLowerCase()==='commentary'))
     .map(item=>({anchor:norm(item.anchorRef),ref:norm(item.sourceRef),
       name:item.sourceHeRef || item.heTitle || item.sourceRef,category:item.category,type:item.type}))
   await write(key,result)
@@ -85,4 +86,33 @@ export async function accentedQuotes(rows,links) {
     if (from) overrides.set(row.offset,result+row.text.slice(from))
   }
   return overrides
+}
+
+const prayerCommentarySections = new Map([
+  ['Morning Blessings',['Morning Blessings','Morning Blessings']],
+  ['Blessings on Torah',['Blessings of the Torah','Blessings Over the Torah']],
+  ['Blessings of the Torah',['Blessings of the Torah','Blessings Over the Torah']],
+  ['Korbanot',['Korbanot','Offerings']],
+  ['Offerings',['Korbanot','Offerings']],
+  ['Incense Offering',['Pitum HaKetoret','Offerings']],
+  ['Eizehu Mekoman',['Eizehu Mekoman','Offerings']],
+  ["B'raita d'Rabi Yishmael",['Baraita of Rabbi Yishmael','The Interpretive Principles of Rabbi Yishmael']],
+  ['Pesukei Dezimra',['Pesukei dezimra','Pesukei DeZimra']],
+  ['Blessings of the Shema',['Blessings of the Shema','Blessings of the Shema']],
+  ['The Shema',['Blessings of the Shema','Blessings of the Shema']],
+  ['Amidah',['Amidah','The Amida']],
+  ['Amida',['Amidah','The Amida']],
+  ['Tachanun',['Tachanun','Tahanun']],
+  ['Song of the Day',['Song of the Day','The Daily Psalm']],
+  ['Bedtime Shema',['Bedtime Shema','Shema before Sleep at Night']]
+])
+
+export function sectionCommentaries(sectionName,title) {
+  const [olat,sacks] = prayerCommentarySections.get(sectionName) ||
+    (title==='תרומת הדשן' ? ['Korbanot','Offerings'] : [])
+  if (!olat) return []
+  return [
+    {ref:'Olat Reiyah, '+olat,name:'עולת ראיה · פירוש למקטע'},
+    {ref:'Rabbi Sacks on Siddur, Weekdays, '+sacks,name:'פירוש הרב יונתן זקס',language:'אנגלית'}
+  ]
 }
