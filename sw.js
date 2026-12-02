@@ -1,6 +1,6 @@
 const prefix = 'kiduman-web:'
-const version = prefix + 'shell-v26'
-const shell = ['./', './index.html', './about.html', './siddur.html', './daily-study.html', './library.html', './reading-sync.html', './last-study.html', './styles.css?v=12', './styles.css?v=18', './tefilat-haderech.html', './siddur-sefard.html', './daf-yomi.html', './mishnah-yomit.html', './app.mjs?v=22', './reader-ui.mjs?v=7', './kiduman.png', './data.mjs?v=5', './sync.mjs?v=6', './reader-content.mjs?v=7', './NotoSerifHebrew.woff2', './NotoSansHebrew.woff2', './DavidLibre-Regular.ttf', './ShlomoSemiStam.ttf', './travel-prayer.json', './reader-icons.mjs?v=5', './siddur-sources.mjs?v=2',
+const version = prefix + 'shell-v27'
+const shell = ['./', './index.html', './about.html', './siddur.html', './daily-study.html', './library.html', './reading-sync.html', './last-study.html', './styles.css?v=12', './styles.css?v=18', './tefilat-haderech.html', './siddur-sefard.html', './daf-yomi.html', './mishnah-yomit.html', './app.mjs?v=23', './reader-ui.mjs?v=7', './kiduman.png', './data.mjs?v=5', './sync.mjs?v=7', './reader-content.mjs?v=7', './NotoSerifHebrew.woff2', './NotoSansHebrew.woff2', './DavidLibre-Regular.ttf', './ShlomoSemiStam.ttf', './travel-prayer.json', './reader-icons.mjs?v=5', './siddur-sources.mjs?v=2',
   './siddur-data/ashkenaz-sources.bin?v=2', './siddur-data/ashkenaz.bin?v=3', './siddur-data/calendar.bin', './siddur-data/mizrach-sources.bin?v=2', './siddur-data/mizrach.bin?v=3', './siddur-data/sefard-sources.bin?v=2', './siddur-data/sefard.bin?v=3', './siddur-data/travel.json', './siddur-day.mjs', './bundled-siddur.mjs?v=3']
 
 self.addEventListener('install', event => {

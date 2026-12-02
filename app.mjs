@@ -2,7 +2,7 @@ import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayer
 import {accentedQuotes, prayerLinks, sourcesForRow} from './siddur-sources.mjs?v=2'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
-import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=6'
+import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=7'
 
 import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=7'
 
@@ -260,6 +260,7 @@ async function tasks(ticket, date = localDate(zone())) {
 
 const reminderPrefix = 'local-reminder:'
 let reminderCheck
+let reminderSync
 
 async function localReminders() {
   const stored = await keys(reminderPrefix,reminderPrefix + '\uffff')
@@ -319,38 +320,69 @@ async function reminders(ticket) {
     if (await Notification.requestPermission() === 'granted') status('התראות הדפדפן הופעלו.')
   }))
   view.append(node('p','הדפדפן מציג תזכורות כשהאתר פתוח. תזכורות שסונכרנו לטלפון נשמרות גם באפליקציה.',{className:'meta'}))
-  const items = await localReminders()
-  const cloud = await browserTasks().catch(() => null)
-  if (ticket !== revision) return
+  view.append(node('div','',{id:'reminder-list'}))
+  await refreshReminders(ticket)
+}
+
+async function refreshReminders(ticket) {
+  const container = $('#reminder-list')
+  if (!container) return
+  const [items, remote] = await Promise.all([
+    localReminders(),
+    browserTasks().then(tasks => ({tasks}), error => ({error}))
+  ])
+  if (ticket !== revision || !container.isConnected) return
+  const cloud = new Map((remote.tasks || []).filter(item => item.kind === 'REMINDER').map(item => [item.id,item]))
   const byId = new Map(items.map(item => [item.id,item]))
-  for (const item of cloud || []) if (item.kind === 'REMINDER') byId.set(item.id,item)
+  for (const [id, item] of cloud) byId.set(id,item)
   const list = node('div','',{className:'grid'})
   for (const item of [...byId.values()].sort((a,b) => a.at - b.at)) {
     const card = node('div','',{className:'card'})
     card.append(node('h2',item.title),node('p',item.at ? reminderDate(item.at) : '',{className:'meta'}))
-    if (cloud?.some(other => other.id === item.id)) {
-      const done = item.completions.find(record => record.occurrenceKey === 'once')?.completed ?? item.completed
+    if (cloud.has(item.id)) {
+      const today = localDate(zone())
+      const start = item.date || item.startsOn || ''
+      const key = item.reset === 'NEVER' ? 'once' : start > today ? start : today
+      const done = item.completions.find(record => record.occurrenceKey === key)?.completed ??
+        (item.completed && (key === 'once' || item.completedOn === key))
       card.append(button(done ? 'ביטול ביצוע' : 'סימון ביצוע',async () => {
-        await completeTask(item.id,'once',!done)
-        await show()
+        await completeTask(item.id,key,!done)
+        await refreshReminders(ticket)
       }))
     } else {
       card.append(button('הסר מהדפדפן',async () => {
         await remove(reminderPrefix + item.id)
-        await show()
+        await refreshReminders(ticket)
       }))
     }
     list.append(card)
   }
-  view.append(list.childElementCount ? list : node('p','אין תזכורות להצגה.'))
+  container.replaceChildren()
+  if (remote.error) container.append(node('p',remote.error.message,{role:'status'}))
+  else if (!remote.tasks) container.append(node('p','כדי לראות תזכורות מהאפליקציה, צמד את האתר עם קוד ממסך צימוד וסנכרון משימות בטלפון.'))
+  if (list.childElementCount) container.append(list)
+  else if (remote.tasks) container.append(node('p','אין תזכורות להצגה.'))
 }
 
-async function syncBrowserReminders() {
+function syncBrowserReminders() {
+  if (!reminderSync) reminderSync = uploadBrowserReminders().finally(() => { reminderSync = null })
+  return reminderSync
+}
+
+async function uploadBrowserReminders() {
   const paired = await connection()
   if (paired?.kind !== 'browser') return
   for (const item of await localReminders()) {
-    if (item.channel !== paired.channel || item.synced || item.at <= Date.now()) continue
-    if (await createReminder(item)) await write(reminderPrefix + item.id,{...item,synced:true})
+    if ((item.channel && item.channel !== paired.channel) || item.synced || item.at <= Date.now()) continue
+    const key = reminderPrefix + item.id
+    const current = await read(key)
+    if (!current) continue
+    const pending = {...current,channel:paired.channel}
+    if (!current.channel) await write(key,pending)
+    if (await createReminder(pending)) {
+      const latest = await read(key)
+      if (latest) await write(key,{...latest,synced:true})
+    }
   }
 }
 
@@ -2143,6 +2175,7 @@ async function syncUI(message) {
 }
 
 async function syncNow() {
+  const ticket = revision
   await syncUI('מסנכרן…')
   try {
     const synced = await synchronize()
@@ -2156,6 +2189,8 @@ async function syncNow() {
     const message = error.message || 'הסנכרון לא הושלם.'
     await syncUI(message)
     return message
+  } finally {
+    if (ticket === revision && location.hash === '#reminders') await refreshReminders(ticket)
   }
 }
 
@@ -2185,7 +2220,11 @@ $('#sync-now').onclick = () => protect(async () => {
   await syncNow()
   if (location.hash === '#continue' || reader && !reader.viewed) await show()
 })
-$('#disconnect').onclick = () => protect(async () => { await disconnect(); await syncUI() })
+$('#disconnect').onclick = () => protect(async () => {
+  await disconnect()
+  await syncUI()
+  if (location.hash === '#reminders') await refreshReminders(revision)
+})
 $('#reading-prefs').onclick = () => { settings.close(); readingSettings.showModal() }
 for (const field of [...readFields,'dayInk','nightInk']) {
   const input = $('#' + field)

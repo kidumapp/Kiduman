@@ -48,7 +48,7 @@ export async function browserTasks() {
 
 export async function createReminder(reminder) {
   const current = await connection()
-  if (current?.kind !== 'browser') return false
+  if (current?.kind !== 'browser' || current.channel !== reminder.channel) return false
   await request('/v1/browser-tasks/' + current.channel + '/reminders',{
     token:current.token,body:{
       id:reminder.id,title:reminder.title,at:reminder.at,timeZone:reminder.timeZone
