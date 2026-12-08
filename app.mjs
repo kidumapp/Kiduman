@@ -1,4 +1,4 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=4'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=5'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -886,6 +886,10 @@ async function renderReader(entry, ticket) {
   if (entry.version) {
     const attribution = node('p', entry.version + (entry.license ? ' · ' + entry.license : '') + ' · ', {className:'meta'})
     attribution.append(link('ספריא', 'https://www.sefaria.org/' + encodeURIComponent(entry.sourceRef || entry.ref)))
+    if (entry.torahSource) {
+      const [credit, source, license] = entry.torahSource.split('\n')
+      attribution.append(' · ',link(credit,source),' · ',link('CC BY-SA 4.0',license))
+    }
     view.append(attribution)
   }
   state.article.dataset.readingMode = state.mode

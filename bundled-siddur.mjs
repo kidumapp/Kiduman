@@ -80,12 +80,67 @@ const ashkenazPreparatorySections = [
   [146,'קדיש דרבנן','Kaddish']
 ]
 
+function appendTorahService(edition, nusach, day, key, data, mincha, heading, append) {
+  const ashkenaz = nusach === 'ashkenaz', sefard = nusach === 'sefard'
+  const morning = edition.shacharit
+  const weekday = morning.find(([name,,rule])=>name==='Torah Reading' && rule==='regularTorah')[4]
+  const part = (from,to) => append(weekday.slice(from,to),true)
+  const kaddish = () => {
+    if (ashkenaz) part(28,33)
+    else if (sefard) append(edition.mincha[0][4].slice(23),true)
+    else part(19,21)
+  }
+  const reading = (ref, aliyot=false) => {
+    const [title,note,secondScroll,groups] = data.readings[ref]
+    if (!aliyot) heading(title)
+    if (note) append([['note',note]],true)
+    groups.forEach((group,index)=>{
+      if (secondScroll && (index===0 || index===secondScroll)) heading(index===0?'ספר ראשון':'ספר שני')
+      if (aliyot) {
+        heading(['כהן','לוי','שלישי','רביעי'][index])
+        if (ashkenaz) part(15,21)
+        else if (sefard) part(16,22)
+        else part(9,16)
+      }
+      append(group.map(verse=>data.verses[verse]),true)
+      if (aliyot) {
+        if (ashkenaz) part(21,23)
+        else if (sefard) part(22,24)
+        else part(16,18)
+      }
+    })
+  }
+  heading(data.readings[key][0])
+  if (!mincha && ashkenaz && day.includes('hallel')) kaddish()
+  if (ashkenaz || sefard) part(3,ashkenaz?10:11)
+  else {
+    if (day.includes('tachanun')) part(1,4)
+    else part(4,6)
+    part(6,9)
+  }
+  reading(key,true)
+  if (key==='tisha') { kaddish(); reading('haftarahTisha') }
+  else if (mincha && (ashkenaz || sefard)) reading('haftarahFast')
+  else if (!mincha) kaddish()
+  if (ashkenaz) { part(33,36); part(42,weekday.length) }
+  if (sefard) {
+    part(31,34)
+    if (!key.startsWith('rosh')) {
+      const returning = morning.find(([name])=>name==='Returning Sefer Torah')
+      if (returning) append(returning[4].slice(4,11),true)
+    }
+  }
+  if (mincha) kaddish()
+  if (key==='purim') append([['note','לאחר הקריאה וחצי קדיש קוראים את המגילה.']],true)
+}
+
 export function projectPrayer(edition, nusach, prayer, day, options) {
   const result = []
   const service = prayer==='musaf' ? 'shacharit' : prayer
-  const {publicPrayer,meal,expanded}=options
+  const {publicPrayer,meal,expanded,torah}=options
+  const reading = torah && publicPrayer && prayer!=='musaf' ? day.torahReading(nusach) : ''
   const torahService=publicPrayer && prayer!=='musaf' &&
-    edition[service].some(([name,,condition])=>name==='Torah Reading' && day.includes(condition))
+    (Boolean(reading) || edition[service].some(([name,,condition])=>name==='Torah Reading' && day.includes(condition)))
   const includes = condition => condition.split('&').every(value=>{
     if (value==='note') return true
     if (value==='torahService') return torahService
@@ -96,18 +151,20 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     return day.includes(value)
   })
   for (const [sectionIndex,[name,label,condition,optional,rows]] of edition[service].entries()) {
-    if (prayer==='musaf' && name!=='Mussaf' || !includes(condition) || name==='Returning Sefer Torah' && !torahService) continue
+    const specialSection = reading && name==='Torah Reading'
+    if (specialSection && condition!==(reading.startsWith('rosh')?'rosh':'regularTorah')) continue
+    if (prayer==='musaf' && name!=='Mussaf' || !specialSection && !includes(condition) || name==='Returning Sefer Torah' && !torahService) continue
     if (!publicPrayer && (name.includes('Kaddish') || name==='Barchu' || name.includes('Torah Reading') || name==='Returning Sefer Torah')) continue
     if (["Additions for Motza'ei Shabbat",'Motzaei Shabbat'].includes(name) && !day.includes('motzaeiShabbat')) continue
     let order = 0
     const position = () => sectionIndex * 2048 + order++
     const heading = (text,toggle) => result.push({text,heading:true,stable:position(),toggle,sectionName:name})
-    const append = (body, includePublic=publicPrayer, start=0) => body.forEach((row,index)=>{
+    const append = (body, includePublic=publicPrayer, start=0, torahRows=false) => body.forEach((row,index)=>{
       const stable=position()
       let [rule,text,noteRanges,wedding]=typeof row==='string'?['',row]:row
       if (meal==='wedding' && wedding!==undefined) {text=wedding;noteRanges=null}
       const note=rule.split('&').includes('note')
-      if ((name==='Amidah' || name==='Amida') && !rule.split('&').includes('never')) rule=amidahCondition(service,nusach,start+index,rule)
+      if (!torahRows && (name==='Amidah' || name==='Amida') && !rule.split('&').includes('never')) rule=amidahCondition(service,nusach,start+index,rule)
       if (!day.includes('repentance')) {
         const normalized=text.replace(/[\u0591-\u05bd\u05bf-\u05c7]/gu,'')
         if ((note || ['אם ','בכל השנה','בעשי','בעשרת ימי תשובה'].some(prefix=>normalized.startsWith(prefix))) &&
@@ -119,9 +176,17 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       if (!text || !includes(rule) || publicRow(rule) && !includePublic) return
       const subsection = nusach==='ashkenaz' && service==='shacharit' && name==='Preparatory Prayers'
         ? ashkenazPreparatorySections.findLast(([from])=>start+index>=from) : undefined
-      result.push({text,stable,note,noteRanges,sectionName:subsection?.[2] || name,sectionHeading:subsection?.[1],
+      result.push({text,stable,note,noteRanges,sectionName:torahRows ? 'Torah Reading' : subsection?.[2] || name,sectionHeading:subsection?.[1],
         rain:rule==='mentionRain'||rule==='askRain'})
     })
+    if (specialSection || reading && service==='mincha' && amidahNames.includes(name)) {
+      order = 1024
+      appendTorahService(edition,nusach,day,reading,torah,service==='mincha',
+        (text)=>result.push({text,heading:true,stable:position(),sectionName:'Torah Reading'}),
+        (body)=>append(body,true,0,true))
+      if (specialSection) continue
+      order = 0
+    }
     const part = (from,to,title,includePublic=publicPrayer)=>{
       heading(title)
       append(rows.slice(from,to),includePublic,from)
@@ -140,7 +205,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
         if (sefard) part(13,ashrei,'תפילת רבי נחוניא בן הקנה')
       } else order += sefard ? 25 : 14
       part(ashrei,kaddish,'אשרי')
-      if (publicPrayer) part(kaddish,rows.length,'חצי קדיש')
+      if (publicPrayer && !reading) part(kaddish,rows.length,'חצי קדיש')
       continue
     }
     if (!open) continue
@@ -164,13 +229,18 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       starts.forEach((start,index)=>{if(start<rows.length) part(start,starts[index+1]??rows.length,titles[index])})
       continue
     }
+    if (reading && service==='mincha' && name==='Ashrei') { append(rows.slice(0,1)); continue }
     const amidah=amidahNames.includes(name)
     append(rows,publicPrayer && (!amidah || service==='arvit'))
     if (amidah && publicPrayer && service!=='arvit' && rows.some(row=>Array.isArray(row)&&publicRow(row[0]))) {
       const key='repetition:'+name
       const repeat=expanded.has(key)
       heading(repeat?'חזרת הש״ץ':'להציג חזרת הש״ץ?',key)
-      if (repeat) append(rows,true)
+      if (repeat) {
+        const end = rows.findIndex(row=>/^א?ל[הו]+י[.,]?\s+נצ[וו]?ר/u.test(
+          (typeof row==='string'?row:row[1]).replace(/[\u0591-\u05bd\u05bf-\u05c7]/gu,'')))
+        append(end<0 ? rows : rows.slice(0,end),true)
+      }
     }
   }
   return result
@@ -195,10 +265,11 @@ async function digest(value) {
 }
 
 export async function bundledPrayer(nusach, prayer, day, options) {
-  const [edition,links,travel] = await Promise.all([request(nusach+'.bin'),request(nusach+'-sources.bin'),
-    prayer==='travelPrayer'?request('travel.json'):null])
+  const [edition,links,travel,torah] = await Promise.all([request(nusach+'.bin'),request(nusach+'-sources.bin'),
+    prayer==='travelPrayer'?request('travel.json'):null,
+    options.publicPrayer && prayer!=='musaf' && day.torahReading?.(nusach) ? request('torah-readings.json') : null])
   const journey=travel?.[nusach]
-  const rows=journey ? [{text:journey.text,stable:0}] : projectPrayer(edition,nusach,prayer,day,options)
+  const rows=journey ? [{text:journey.text,stable:0}] : projectPrayer(edition,nusach,prayer,day,{...options,torah})
   await Promise.all(rows.map(async row=>{
     if (row.heading || row.note) return
     const key=await digest(row.text)
@@ -209,6 +280,6 @@ export async function bundledPrayer(nusach, prayer, day, options) {
     } else if (links[key]) [row.linkedSources,row.accents]=links[key]
   }))
   return {rows, version:journey?.version || edition.source.versionTitle,license:journey?.license || edition.source.license,
-    sourceRef:journey?.ref || edition.source.title,
+    torahSource:torah?.source,sourceRef:journey?.ref || edition.source.title,
     hasAccents:rows.some(row=>row.accents?.length || /[\u0591-\u05af]/u.test(row.text))}
 }

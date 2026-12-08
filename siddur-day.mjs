@@ -24,7 +24,23 @@ export function siddurDay(table, day, israel, prayer, purimDay, motzaei) {
   values.omer = Boolean(omer)
   if (omer) values['omer'+omer] = true
   if (chanukahDay && !values.rosh) values['chanukah'+chanukahDay] = true
-  return {closed:bit(flags,16), musaf:values.rosh || values.chol,
+  function torahReading(nusach) {
+    if (prayer === 'mincha') return values.fast ? 'fast' : ''
+    if (prayer !== 'shacharit') return ''
+    if (chanukahDay) return (values.rosh ? 'roshChanukah' : nusach) + chanukahDay
+    if (values.rosh) return 'rosh'
+    if (values.fast) return values.tishaBav ? 'tisha' : 'fast'
+    if (purim) return 'purim'
+    if (!values.chol) return ''
+    const hebrewDate = new Intl.DateTimeFormat('en-u-ca-hebrew', {day:'numeric',timeZone:'UTC'})
+    let date = Number(hebrewDate.format(new Date(day * DAY)))
+    if (values.pesach) {
+      if ([18,19].includes(date) && weekday(day - date + 15) === 4) date--
+      return 'pesach' + date
+    }
+    return (israel ? 'sukkotIsrael' : nusach === 'mizrach' ? 'sukkotMizrach' : 'sukkotAshkenaz') + date
+  }
+  return {torahReading,closed:bit(flags,16), musaf:values.rosh || values.chol,
     needsPurimChoice:!purimDay && (bit(flags,18) || bit(flags,19)),
     includes: condition => condition.split('&').every(part=>part.startsWith('!') ? !values[part.slice(1)] : Boolean(values[part]))}
 }
