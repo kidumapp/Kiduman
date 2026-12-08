@@ -1,4 +1,4 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=5'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=6'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -975,6 +975,7 @@ function renderPage(state, target) {
       const citation = iconTool('passage','מקורות ופירושים '+(address || row.address || ''),()=>siddurSources(state,row),'siddur-citation')
       paragraph.append(citation)
     }
+    if (state.entry.bundled) paragraph.classList.add('siddur-body')
     const visibleText = state.entry.bundled ? displayPrayerRow(row,siddurOptions.accents) : state.siddurAccents?.get(row.offset) || row.text
     const bookmark = state.bookmarks.find(item => item.offset === row.offset)
     if (row.offset === state.mark) paragraph.classList.add('last-position')

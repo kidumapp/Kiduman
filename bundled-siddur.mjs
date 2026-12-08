@@ -47,6 +47,10 @@ const terumatSources = [
 
 function amidahCondition(prayer, nusach, slot, original) {
   if (prayer==='mincha') {
+    const [first,last] = {ashkenaz:[89,91],sefard:[109,116],mizrach:[56,68]}[nusach]
+    if (slot>=first && slot<=last) return original+'&fast'
+    if (nusach==='ashkenaz' && slot===92) return '!fast'
+    if (nusach==='ashkenaz' && slot===93) return 'fast'
     const [start,end] = {ashkenaz:[60,62],sefard:[72,75],mizrach:[31,33]}[nusach]
     if (slot >= start && slot < end) return 'tishaBav'
     if (slot===end) return '!tishaBav'
@@ -58,7 +62,12 @@ function amidahCondition(prayer, nusach, slot, original) {
     if (nusach==='ashkenaz' && slot===39 || nusach==='sefard' && slot===47) return 'never'
     if (nusach==='mizrach' && slot>=18 && slot<=20) return 'fast&congregation'
   }
-  if (prayer==='arvit' && nusach==='mizrach' && slot===31) return 'tishaBav'
+  if (prayer==='arvit') {
+    if (nusach==='sefard' && slot===96 || nusach==='mizrach' && slot===60) return 'never'
+    if (nusach==='sefard' && slot>=97 && slot<=120) return original+'&!motzaeiShabbat'
+    if (nusach==='mizrach' && slot===61) return original+'&motzaeiShabbat'
+    if (nusach==='mizrach' && slot===31) return 'tishaBav'
+  }
   return original
 }
 
@@ -209,6 +218,19 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       continue
     }
     if (!open) continue
+    if (service==='arvit' && nusach==='ashkenaz') {
+      if (name==='Motzaei Shabbat' && publicPrayer) {
+        const halfKaddish = edition.arvit.find(([section])=>section==='Half Kaddish')
+        if (halfKaddish) {
+          append(halfKaddish[4],true)
+        }
+      }
+      if (name==='Kaddish Shalem') {
+        order++
+        append(rows.slice(1))
+        continue
+      }
+    }
     if (name==='Song of the Day' && rows.length>=4 && nusach==='sefard') {
       append(rows.slice(0,3))
       heading('הושיענו')
