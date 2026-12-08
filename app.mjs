@@ -1731,6 +1731,21 @@ function combinedRecipe(state, tab = state.activeTab) {
   return tab==='combined' ? state.recipe : state.recipes.get(tab)
 }
 
+async function applySyncedCommentaryFont(state) {
+  const tab = state.activeTab
+  if (!state.entry.program || !crypto.subtle) return
+  const id = tab.startsWith('comment:') ? tab.slice(8)
+    : tab.startsWith('selected:') ? state.phoneTabs.find(part=>part.name===tab.slice(9))?.id
+    : null
+  if (!id) return
+  const key = await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(state.entry.program + '\ncommentary:' + id))
+  const suffix = Array.from(new Uint8Array(key), byte=>byte.toString(16).padStart(2,'0')).join('')
+  const saved = await remote({program:'personal:reader-settings',date:'1970-01-01',tab:'commentary-font:'+suffix})
+  if (reader===state && state.activeTab===tab && saved && Object.hasOwn(fonts,saved.anchor))
+    state.article.style.fontFamily = fonts[saved.anchor]
+}
+
 function refreshCommentTabs(state) {
   if (!state.tabs) return
   const add = (label,id,run) => {
@@ -1744,6 +1759,7 @@ function refreshCommentTabs(state) {
   }
   state.tabs.replaceChildren()
   state.article.style.fontFamily = fonts[combinedRecipe(state)?.font] || ''
+  applySyncedCommentaryFont(state).catch(() => {})
   state.tabs.hidden = !state.selectedCommentaries.length && !state.recipe && !state.phoneTabs.length && !state.recipes.size
   if (state.tabs.hidden) { refreshReadingRail(state); return }
   add('מקור','source',() => setReadingMode(state,'source',new Map()))
