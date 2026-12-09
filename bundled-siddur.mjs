@@ -1,4 +1,4 @@
-import {prayerClock, siddurDay} from './siddur-day.mjs'
+import {prayerClock, siddurDay} from './siddur-day.mjs?v=2'
 
 export {prayerClock,siddurDay}
 export const prayerNames = {
@@ -171,7 +171,8 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     const specialSection = reading && name==='Torah Reading'
     if (specialSection && condition!==(reading.startsWith('rosh')?'rosh':'regularTorah')) continue
     if (prayer==='musaf' && name!=='Mussaf' || !specialSection && !includes(condition) || name==='Returning Sefer Torah' && !torahService) continue
-    if (!publicPrayer && (name.includes('Kaddish') || name==='Barchu' || name.includes('Torah Reading') || name==='Returning Sefer Torah')) continue
+    const mizrachArvitOpening = service==='arvit' && nusach==='mizrach' && name==='Barchu'
+    if (!publicPrayer && !mizrachArvitOpening && (name.includes('Kaddish') || name==='Barchu' || name.includes('Torah Reading') || name==='Returning Sefer Torah')) continue
     if (["Additions for Motza'ei Shabbat",'Motzaei Shabbat'].includes(name) && !day.includes('motzaeiShabbat')) continue
     let order = 0
     const position = () => sectionIndex * 2048 + order++
@@ -210,6 +211,17 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     const part = (from,to,title,includePublic=publicPrayer)=>{
       heading(title)
       append(rows.slice(from,to),includePublic,from)
+    }
+    if (mizrachArvitOpening) {
+      if (day.includes('rosh')) {
+        order = 1
+        part(1,3,'ברכי נפשי')
+      }
+      if (publicPrayer) {
+        order = 4
+        part(3,rows.length,label)
+      }
+      continue
     }
     const expandable = optional || name.includes('Korbanot') || ['Offerings','Incense Offering'].includes(name) || name.startsWith('VeYir')
     const open = !expandable || expanded.has(name)

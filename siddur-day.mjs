@@ -60,7 +60,9 @@ function solarTimes(day, {lat, lon}) {
   const declination = Math.asin(sin(ecliptic)*sin(23.44))/degrees
   const angle = altitude => Math.acos((sin(altitude)-sin(lat)*sin(declination))/(cos(lat)*cos(declination))) / (2*Math.PI)
   const crossing = (altitude, evening) => (transit + (evening ? 1 : -1)*angle(altitude) - 2440587.5) * DAY
-  return {nightfall:crossing(-8.5,true) || crossing(-.833,true), dawn:crossing(-.833,false) - 72*60000,
+  const sunrise = crossing(-.833,false), sunset = crossing(-.833,true)
+  return {nightfall:crossing(-8.5,true) || sunset, dawn:sunrise - 72*60000,
+    plag:sunset - (sunset - sunrise) * 1.25 / 12,
     mincha:(transit + angle(-.833)/12 - 2440587.5)*DAY}
 }
 
@@ -76,7 +78,8 @@ export function prayerClock(region, location, now = new Date(), zone = location 
   const afterNight = Number.isFinite(times?.nightfall) ? +now >= times.nightfall : localMinutes >= 18*60+45
   const beforeDawn = Number.isFinite(times?.dawn) ? +now < times.dawn : localMinutes < 5*60
   const afterMincha = Number.isFinite(times?.mincha) ? +now >= times.mincha : hour >= 13
-  return {day:civil + Number(afterNight), suggested:afterNight || beforeDawn ? 2 : afterMincha ? 1 : 0,
+  const afterPlag = Number.isFinite(times?.plag) && +now >= times.plag
+  return {day:civil + Number(afterNight), earlyArvit:afterPlag && !afterNight, suggested:afterNight || beforeDawn ? 2 : afterMincha ? 1 : 0,
     motzaei:weekday(civil) === 6 && afterNight || weekday(civil) === 0 && beforeDawn,
     approximate:!Number.isFinite(times?.nightfall)}
 }

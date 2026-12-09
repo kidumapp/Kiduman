@@ -1,4 +1,4 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=7'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=8'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -644,7 +644,13 @@ async function openBundledPrayer(prayer, edition, ticket) {
   const clock=prayerClock(preferences.region,siddurLocation)
   const table=await loadSiddurCalendar()
   if (ticket!==revision) return
-  const day=siddurDay(table,clock.day,preferences.region==='Israel',prayer==='musaf'?'shacharit':prayer,siddurOptions.purim,clock.motzaei)
+  const israel=preferences.region==='Israel'
+  const service=prayer==='musaf'?'shacharit':prayer
+  let date=clock.day
+  let day=siddurDay(table,date,israel,service,siddurOptions.purim,clock.motzaei)
+  if (prayer==='arvit' && clock.earlyArvit && !day.closed) {
+    day=siddurDay(table,++date,israel,service,siddurOptions.purim,clock.motzaei)
+  }
   const dated=weekdayPrayers.includes(prayer) || prayer==='musaf'
   if (dated && day.closed || prayer==='musaf' && !day.musaf || prayer==='havdalah' && (!clock.motzaei || day.closed)) {
     heading(prayerNames[prayer])
@@ -664,7 +670,7 @@ async function openBundledPrayer(prayer, edition, ticket) {
   const editionName=nusach.find(([,name])=>travelNusach.get(name)===edition)[0]
   await renderReader({...entry,type:'prayer',title:prayerNames[prayer]+' · '+editionName,
     ref:edition+':'+prayer, prayer, edition, prayerDay:day, bundled:true,
-    region:preferences.region, day:clock.day},ticket)
+    region:preferences.region, day:date},ticket)
 }
 
 async function reloadPrayer(state) {
