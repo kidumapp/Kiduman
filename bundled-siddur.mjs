@@ -106,7 +106,7 @@ function appendTorahService(edition, nusach, day, key, data, mincha, heading, ap
     groups.forEach((group,index)=>{
       if (secondScroll && (index===0 || index===secondScroll)) heading(index===0?'ספר ראשון':'ספר שני')
       if (aliyot) {
-        heading(['כהן','לוי','שלישי','רביעי'][index])
+        heading(['כהן','לוי','שלישי','רביעי'][index], false)
         if (ashkenaz) part(15,21)
         else if (sefard) part(16,22)
         else part(9,16)
@@ -143,6 +143,14 @@ function appendTorahService(edition, nusach, day, key, data, mincha, heading, ap
   if (key==='purim') append([['note','לאחר הקריאה וחצי קדיש קוראים את המגילה.']],true)
 }
 
+// Paragraph and contents boundaries in the bundled morning prayer editions.
+const morningParagraphs = {
+  sefard: {section:'Hodu', breaks:[7,8,9,14,16,20,22,26,30,33,37,38], anchors:[12,18,24,28]},
+  ashkenaz: {section:'Pesukei Dezimra', breaks:[11,16,18,21,22,24,27,30,34,35], anchors:[10,20,23,25]},
+  mizrach: {section:"Pesukei D'Zimra", breaks:[2,4,7,8,10,12,14,15,16], anchors:[1,5,9,11]}
+}
+const morningContents = ['ברוך שאמר','אשרי','הללויה הללו את ה׳ מן השמים','הללו אל בקדשו']
+
 export function projectPrayer(edition, nusach, prayer, day, options) {
   const result = []
   const service = prayer==='musaf' ? 'shacharit' : prayer
@@ -168,6 +176,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     let order = 0
     const position = () => sectionIndex * 2048 + order++
     const heading = (text,toggle) => result.push({text,heading:true,stable:position(),toggle,sectionName:name})
+    const morning = prayer==='shacharit' && morningParagraphs[nusach]?.section===name ? morningParagraphs[nusach] : null
     const append = (body, includePublic=publicPrayer, start=0, torahRows=false) => body.forEach((row,index)=>{
       const stable=position()
       let [rule,text,noteRanges,wedding]=typeof row==='string'?['',row]:row
@@ -185,13 +194,15 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       if (!text || !includes(rule) || publicRow(rule) && !includePublic) return
       const subsection = nusach==='ashkenaz' && service==='shacharit' && name==='Preparatory Prayers'
         ? ashkenazPreparatorySections.findLast(([from])=>start+index>=from) : undefined
-      result.push({text,stable,note,noteRanges,sectionName:torahRows ? 'Torah Reading' : subsection?.[2] || name,sectionHeading:subsection?.[1],
+      const contentsTitle = morning && !note ? morningContents[morning.anchors.indexOf(start+index)] : undefined
+      const paragraphStart = morning && !note && (Boolean(contentsTitle) || morning.breaks.includes(start+index))
+      result.push({text,stable,note,noteRanges,contentsTitle,paragraphStart,sectionName:torahRows ? 'Torah Reading' : subsection?.[2] || name,sectionHeading:subsection?.[1],
         rain:rule==='mentionRain'||rule==='askRain'})
     })
     if (specialSection || reading && service==='mincha' && amidahNames.includes(name)) {
       order = 1024
       appendTorahService(edition,nusach,day,reading,torah,service==='mincha',
-        (text)=>result.push({text,heading:true,stable:position(),sectionName:'Torah Reading'}),
+        (text,showInContents=true)=>result.push({text,heading:true,showInContents,stable:position(),sectionName:'Torah Reading'}),
         (body)=>append(body,true,0,true))
       if (specialSection) continue
       order = 0

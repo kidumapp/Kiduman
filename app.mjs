@@ -1,4 +1,4 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=6'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=7'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -690,8 +690,8 @@ async function togglePrayerSection(state,key,anchor) {
 }
 
 function appendPrayerContents(state,content) {
-  for (const row of state.rows.filter(item=>item.heading && !item.toggle?.startsWith('repetition:')))
-    content.append(button(row.text,()=>{
+  for (const row of state.rows.filter(item=>item.contentsTitle || item.heading && item.showInContents!==false && !item.toggle?.startsWith('repetition:')))
+    content.append(button(row.contentsTitle || row.text,()=>{
       toolsDialog.close()
       if (!siddurOptions.headings && row.toggle && !prayerExpanded.has(row.toggle))
         return togglePrayerSection(state,row.toggle,row.offset)
@@ -942,6 +942,7 @@ function renderPage(state, target) {
   state.page = Math.floor(target / 80)
   const start = state.page * 80
   state.article.replaceChildren()
+  let pendingSiddurBreak = false
   state.rows.slice(start, start + 80).forEach(row => {
     const paragraph = node('p', '')
     paragraph.dataset.offset = row.offset
@@ -949,6 +950,7 @@ function renderPage(state, target) {
       const text=node('strong',row.text)
       paragraph.className='siddur-heading'
       paragraph.hidden=!siddurOptions.headings
+      pendingSiddurBreak=paragraph.hidden
       if (row.toggle) {
         const expanded=prayerExpanded.has(row.toggle)
         const toggle=button(row.text+' '+(expanded?'▴':'▾'),()=>togglePrayerSection(state,row.toggle,row.offset))
@@ -975,7 +977,13 @@ function renderPage(state, target) {
       const citation = iconTool('passage','מקורות ופירושים '+(address || row.address || ''),()=>siddurSources(state,row),'siddur-citation')
       paragraph.append(citation)
     }
-    if (state.entry.bundled) paragraph.classList.add('siddur-body')
+    if (state.entry.bundled) {
+      paragraph.classList.add('siddur-body')
+      if (!paragraph.hidden) {
+        if (pendingSiddurBreak || row.paragraphStart) paragraph.classList.add('siddur-paragraph-start')
+        pendingSiddurBreak=false
+      }
+    }
     const visibleText = state.entry.bundled ? displayPrayerRow(row,siddurOptions.accents) : state.siddurAccents?.get(row.offset) || row.text
     const bookmark = state.bookmarks.find(item => item.offset === row.offset)
     if (row.offset === state.mark) paragraph.classList.add('last-position')
