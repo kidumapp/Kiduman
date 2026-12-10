@@ -1,4 +1,4 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=9'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=10'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -895,6 +895,11 @@ async function renderReader(entry, ticket) {
     if (entry.torahSource) {
       const [credit, source, license] = entry.torahSource.split('\n')
       attribution.append(' · ',link(credit,source),' · ',link('CC BY-SA 4.0',license))
+    }
+    if (entry.selichotSources) {
+      attribution.append(' · ',link('מקורות הסליחות באשכנז',entry.selichotSources[0]),
+        ' · ',link('מקורות הסליחות בעדות המזרח',entry.selichotSources[1]),
+        ' · ',link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'))
     }
     view.append(attribution)
   }
