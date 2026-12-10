@@ -27,6 +27,14 @@ export function siddurDay(table, day, israel, prayer, purimDay, motzaei) {
   const hebrewDate = new Intl.DateTimeFormat('en-u-ca-hebrew', {day:'numeric',month:'long',timeZone:'UTC'})
   const parts = () => Object.fromEntries(hebrewDate.formatToParts(new Date(day * DAY)).map(({type,value})=>[type,value]))
   const sukkotDate = values.sukkot ? Number(parts().day) : 0
+  const firstSukkotWeekday = sukkotDate ? weekday(day - sukkotDate + 15) : -1
+  function hoshanotIndex(nusach) {
+    if (!sukkotDate || bit(flags,16)) return -1
+    if (sukkotDate===21) return 7
+    if (nusach==='mizrach') return sukkotDate-15
+    const order = {1:[0,1,2,3,4,6],2:[0,1,2,4,6,5],4:[0,1,6,2,4,5],6:[6,0,2,1,4,5]}
+    return order[firstSukkotWeekday]?.[sukkotDate-15] ?? -1
+  }
   const fastName = values.fast && !values.tishaBav
     ? ({Tishri:'gedalia', Tevet:'tevet', Tamuz:'tamuz', Adar:'esther', 'Adar II':'esther'})[parts().month] ?? ''
     : ''
@@ -46,7 +54,7 @@ export function siddurDay(table, day, israel, prayer, purimDay, motzaei) {
     }
     return (israel ? 'sukkotIsrael' : nusach === 'mizrach' ? 'sukkotMizrach' : 'sukkotAshkenaz') + date
   }
-  return {torahReading,sukkotDate,israel,fastName,torahSupplication,closed:bit(flags,16), musaf:values.rosh || values.chol,
+  return {torahReading,sukkotDate,hoshanotIndex,israel,fastName,torahSupplication,closed:bit(flags,16), musaf:values.rosh || values.chol,
     needsPurimChoice:!purimDay && (bit(flags,18) || bit(flags,19)),
     includes: condition => condition.split('&').every(part=>part.startsWith('!') ? !values[part.slice(1)] : Boolean(values[part]))}
 }

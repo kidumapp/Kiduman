@@ -1,4 +1,4 @@
-import {prayerClock, siddurDay} from './siddur-day.mjs?v=3'
+import {prayerClock, siddurDay} from './siddur-day.mjs?v=4'
 
 export {prayerClock,siddurDay}
 export const prayerNames = {
@@ -234,7 +234,28 @@ function cholMusafRow(rows,nusach,day,index,repetition) {
 export function projectPrayer(edition, nusach, prayer, day, options) {
   const result = []
   const service = prayer==='musaf' ? 'shacharit' : prayer
-  const {publicPrayer,meal,expanded,torah,fastSelichot}=options
+  const {publicPrayer,meal,expanded,torah,fastSelichot,kinot,hoshanot}=options
+  const sourceNusach = nusach==='mizrach' ? 'mizrach' : 'ashkenaz'
+  const kinotSections = day.includes('tishaBav') ? kinot?.[sourceNusach][prayer] : null
+  const hoshanaIndex = day.hoshanotIndex(nusach)
+  const hoshanotSections = hoshanaIndex<0 ? null : hoshanaIndex===7
+    ? hoshanot?.[sourceNusach].rabba : hoshanot?.[sourceNusach].daily[hoshanaIndex]
+  function appendSeasonal(title,sections,slot) {
+    if (!sections?.length) return
+    let stable = slot*2048
+    result.push({text:title,heading:true,stable:stable++,sectionName:title})
+    for (const [heading,rows,condition] of sections) {
+      if (condition && !day.includes(condition)) continue
+      const visible = rows.filter(row=>typeof row==='string' || publicPrayer || !publicRow(row[0]))
+      if (heading && visible.length) result.push({text:heading,heading:true,stable:stable++,sectionName:title})
+      for (const row of visible) {
+        const [rule,text] = typeof row==='string' ? ['',row] : row
+        result.push({text,stable:stable++,note:rule.split('&').includes('note'),sectionName:title})
+      }
+    }
+  }
+  const addKinot = () => appendSeasonal(prayer==='arvit'?'איכה וקינות לליל תשעה באב':'קינות לשחרית של תשעה באב',kinotSections,101)
+  const addHoshanot = () => appendSeasonal(hoshanaIndex===7?'הושענא רבה':'הושענות',hoshanotSections,102)
   const reading = torah && publicPrayer && prayer!=='musaf' ? day.torahReading(nusach) : ''
   const torahService=publicPrayer && prayer!=='musaf' &&
     (Boolean(reading) || edition[service].some(([name,,condition])=>name==='Torah Reading' && day.includes(condition)))
@@ -248,13 +269,17 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     return day.includes(value)
   })
   for (const [sectionIndex,[name,label,condition,optional,rows]] of edition[service].entries()) {
+    if (kinotSections && prayer==='shacharit' && nusach!=='mizrach' &&
+        (nusach==='ashkenaz' ? name==='Ashrei' : name==='Ashrei' && condition==='!rosh')) addKinot()
+    if (kinotSections && prayer==='arvit' && nusach==='ashkenaz' && name==='Alenu') addKinot()
+    if (kinotSections && prayer==='arvit' && nusach==='mizrach' && name==='Alenu') continue
     const specialSection = reading && name==='Torah Reading'
     if (specialSection && condition!==(reading.startsWith('rosh')?'rosh':'regularTorah')) continue
     if (prayer==='musaf' && name!=='Mussaf' || !specialSection && !includes(condition) || name==='Returning Sefer Torah' && !torahService) continue
     if (name==='Beit Yaakov' && nusach!=='mizrach' && ['rosh','chanukah','chol','purim','tishaBav'].some(includes)) continue
     const mizrachArvitOpening = service==='arvit' && nusach==='mizrach' && name==='Barchu'
     if (!publicPrayer && !mizrachArvitOpening && (name.includes('Kaddish') || name==='Barchu' || name.includes('Torah Reading') || name==='Returning Sefer Torah')) continue
-    if (["Additions for Motza'ei Shabbat",'Motzaei Shabbat'].includes(name) && !day.includes('motzaeiShabbat')) continue
+    if (["Additions for Motza'ei Shabbat",'Motzaei Shabbat'].includes(name) && (!day.includes('motzaeiShabbat') || kinotSections && prayer==='arvit')) continue
     let order = 0
     const position = () => sectionIndex * 2048 + order++
     const heading = (text,toggle) => result.push({text,heading:true,stable:position(),toggle,sectionName:name})
@@ -281,6 +306,8 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       const stable=position()
       if (nusach==='ashkenaz' && name==='Preparatory Prayers' &&
           inRange(start+index,[121,122]) && !includes('rosh')) return
+      if (kinotSections && prayer==='arvit' && name==='Amidah' &&
+          (nusach==='sefard' && start+index>=103 || nusach==='mizrach' && start+index>=59)) return
       let [rule,text,noteRanges,wedding]=typeof row==='string'?['',row]:row
       const rowIndex = start+index
       const plain = text.replace(/[\u0591-\u05bd\u05bf-\u05c7]/gu,'').trim()
@@ -309,7 +336,9 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       if (nusach==='mizrach' && service==='mincha' && name==='Vidui' && rowIndex===15) return
       if (!torahRows && name==='Torah Reading' && condition==='regularTorah' && day.includes('tishaBav')) return
       const note=rule.split('&').includes('note')
-      if (!torahRows && stable%2048<1500 && (name==='Amidah' || name==='Amida') && !rule.split('&').includes('never')) rule=amidahCondition(service,nusach,start+index,rule)
+      const beforeNightKinot = kinotSections && prayer==='arvit' && nusach==='sefard' && inRange(rowIndex,[97,102])
+      if (!beforeNightKinot && !torahRows && stable%2048<1500 && (name==='Amidah' || name==='Amida') &&
+          !rule.split('&').includes('never')) rule=amidahCondition(service,nusach,rowIndex,rule)
       if (!day.includes('repentance')) {
         const normalized=text.replace(/[\u0591-\u05bd\u05bf-\u05c7]/gu,'')
         if ((note || ['אם ','בכל השנה','בעשי','בעשרת ימי תשובה'].some(prefix=>normalized.startsWith(prefix))) &&
@@ -367,6 +396,13 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       continue
     }
     if (!open) continue
+    if (name==='Hallel' && nusach!=='ashkenaz' && hoshanotSections) {
+      const beforeKaddish = nusach==='sefard' ? 28 : 25
+      append(rows.slice(0,beforeKaddish))
+      addHoshanot()
+      if (publicPrayer) append(rows.slice(beforeKaddish),true,beforeKaddish)
+      continue
+    }
     if (service==='arvit' && nusach==='ashkenaz') {
       if (name==='Motzaei Shabbat' && publicPrayer) {
         const halfKaddish = edition.arvit.find(([section])=>section==='Half Kaddish')
@@ -403,6 +439,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
           nusach==='mizrach' && (condition==='chol' ? index===1 : index<=6)
         return publicPrayer || !publicEnding ? row : ''
       }),publicPrayer,afterPrayer)
+      if (nusach==='ashkenaz') addHoshanot()
       continue
     }
     if (name==='Returning Sefer Torah' && nusach==='sefard') {
@@ -463,6 +500,8 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       }
     }
     if (amidah && nusach!=='mizrach') addSelichot()
+    if (kinotSections && amidah && (nusach==='mizrach' || nusach==='sefard' && prayer==='arvit')) addKinot()
+
   }
   return result
 }
@@ -486,13 +525,16 @@ async function digest(value) {
 }
 
 export async function bundledPrayer(nusach, prayer, day, options) {
-  const [edition,links,travel,torah,fastSelichot] = await Promise.all([request(nusach+'.bin'),request(nusach+'-sources.bin'),
+  const [edition,links,travel,torah,fastSelichot,kinot,hoshanot] = await Promise.all([request(nusach+'.bin'),request(nusach+'-sources.bin'),
     prayer==='travelPrayer'?request('travel.json'):null,
     options.publicPrayer && prayer!=='musaf' && day.torahReading?.(nusach) ? request('torah-readings.json') : null,
     options.publicPrayer && (prayer==='shacharit' && day.fastName ||
-      nusach==='ashkenaz' && ['shacharit','mincha'].includes(prayer) && day.includes('fast')) ? request('fast-selichot.json') : null])
+      nusach==='ashkenaz' && ['shacharit','mincha'].includes(prayer) && day.includes('fast')) ? request('fast-selichot.json') : null,
+    day.includes('tishaBav') && ['arvit','shacharit'].includes(prayer) ? request('siddur-kinot.json') : null,
+    day.hoshanotIndex(nusach)>=0 && (prayer==='shacharit' || prayer==='musaf' && nusach==='ashkenaz')
+      ? request('siddur-hoshanot.json') : null])
   const journey=travel?.[nusach]
-  const rows=journey ? [{text:journey.text,stable:0}] : projectPrayer(edition,nusach,prayer,day,{...options,torah,fastSelichot})
+  const rows=journey ? [{text:journey.text,stable:0}] : projectPrayer(edition,nusach,prayer,day,{...options,torah,fastSelichot,kinot,hoshanot})
   await Promise.all(rows.map(async row=>{
     if (row.heading || row.note) return
     const key=await digest(row.text)
@@ -503,6 +545,6 @@ export async function bundledPrayer(nusach, prayer, day, options) {
     } else if (links[key]) [row.linkedSources,row.accents]=links[key]
   }))
   return {rows, version:journey?.version || edition.source.versionTitle,license:journey?.license || edition.source.license,
-    torahSource:torah?.source,selichotSources:fastSelichot?.sourceUrls,sourceRef:journey?.ref || edition.source.title,
+    torahSource:torah?.source,selichotSources:fastSelichot?.sourceUrls, seasonalSources:kinot?.sources ?? hoshanot?.sources,sourceRef:journey?.ref || edition.source.title,
     hasAccents:rows.some(row=>row.accents?.length || /[\u0591-\u05af]/u.test(row.text))}
 }
