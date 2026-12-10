@@ -386,6 +386,17 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       const sefard=nusach==='sefard', ashrei=sefard?22:11, kaddish=sefard?23:14
       if (rows.length<=kaddish) { if (open) append(rows); continue }
       if (open) {
+        if (sefard) {
+          const kiyor = edition.shacharit.find(([section])=>section==='Korbanot')?.[4][1]
+          if (typeof kiyor==='string') {
+            const key = 'mincha:kiyor'
+            const previous = order
+            order = 850
+            heading('פרשת הכיור',key)
+            if (expanded.has(key)) append([kiyor])
+            order = previous
+          }
+        }
         if (!sefard) { part(1,2,'לשם ייחוד');part(2,3,'למנצח על הגיתית') }
         part(sefard?0:3,sefard?3:4,'פרשת התמיד')
         part(sefard?3:4,sefard?13:ashrei,'פטום הקטורת')
