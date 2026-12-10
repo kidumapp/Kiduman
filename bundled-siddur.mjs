@@ -151,6 +151,23 @@ const morningParagraphs = {
 }
 const morningContents = ['ברוך שאמר','אשרי','הללויה הללו את ה׳ מן השמים','הללו אל בקדשו']
 
+// Inclusive row ranges for each bundled Mussaf edition.
+const musafRows = {
+  ashkenaz: {
+    rosh:[67,75,[[12,20],[35,36],[46,64]],[21,22],[37,42]],
+    chol:[131,139,[[11,33],[103,103],[108,109],[113,128]],[34,36]]
+  },
+  sefard: {
+    rosh:[29,39,[[8,10],[19,20],[26,26]],[11,11],[21,23]],
+    chol:[89,99,[[7,12],[78,80],[83,84],[87,87]],[13,13]]
+  },
+  mizrach: {
+    rosh:[35,41,[[7,7],[16,16],[21,33]],null,[17,19]],
+    chol:[51,57,[[6,9],[35,35],[37,49]]]
+  }
+}
+const inRange = (index, range) => range && index >= range[0] && index <= range[1]
+
 export function projectPrayer(edition, nusach, prayer, day, options) {
   const result = []
   const service = prayer==='musaf' ? 'shacharit' : prayer
@@ -171,6 +188,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     const specialSection = reading && name==='Torah Reading'
     if (specialSection && condition!==(reading.startsWith('rosh')?'rosh':'regularTorah')) continue
     if (prayer==='musaf' && name!=='Mussaf' || !specialSection && !includes(condition) || name==='Returning Sefer Torah' && !torahService) continue
+    if (name==='Beit Yaakov' && nusach!=='mizrach' && ['rosh','chanukah','chol'].some(includes)) continue
     const mizrachArvitOpening = service==='arvit' && nusach==='mizrach' && name==='Barchu'
     if (!publicPrayer && !mizrachArvitOpening && (name.includes('Kaddish') || name==='Barchu' || name.includes('Torah Reading') || name==='Returning Sefer Torah')) continue
     if (["Additions for Motza'ei Shabbat",'Motzaei Shabbat'].includes(name) && !day.includes('motzaeiShabbat')) continue
@@ -180,6 +198,8 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     const morning = prayer==='shacharit' && morningParagraphs[nusach]?.section===name ? morningParagraphs[nusach] : null
     const append = (body, includePublic=publicPrayer, start=0, torahRows=false) => body.forEach((row,index)=>{
       const stable=position()
+      if (nusach==='ashkenaz' && name==='Preparatory Prayers' &&
+          inRange(start+index,[121,122]) && !includes('rosh')) return
       let [rule,text,noteRanges,wedding]=typeof row==='string'?['',row]:row
       if (meal==='wedding' && wedding!==undefined) {text=wedding;noteRanges=null}
       const note=rule.split('&').includes('note')
@@ -254,6 +274,34 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
         continue
       }
     }
+    if (name==='Mussaf') {
+      const [prayerEnd,afterPrayer,publicRanges,silentRange,hanukkahRange] = musafRows[nusach][condition]
+      const dateAllows = index => !inRange(index,hanukkahRange) || includes('chanukah')
+      append(rows.slice(0,afterPrayer).map((row,index)=>
+        dateAllows(index) && !publicRanges.some(range=>inRange(index,range)) ? row : ''),false)
+      if (publicPrayer) {
+        const key = 'repetition:Mussaf'
+        const repeat = expanded.has(key)
+        order = 512
+        heading(repeat ? 'חזרת הש״ץ' : 'להציג חזרת הש״ץ?',key)
+        if (repeat) {
+          append(rows.slice(0,prayerEnd).map((row,index)=>
+            dateAllows(index) && !inRange(index,silentRange) ? row : ''),true)
+        }
+      }
+      order = 1 + afterPrayer
+      append(rows.slice(afterPrayer).map((row,index)=>{
+        const publicEnding = nusach==='sefard' && index===4 ||
+          nusach==='mizrach' && (condition==='chol' ? index===1 : index<=6)
+        return publicPrayer || !publicEnding ? row : ''
+      }),publicPrayer,afterPrayer)
+      continue
+    }
+    if (name==='Returning Sefer Torah' && nusach==='sefard') {
+      order += 3
+      append(rows.slice(3),publicPrayer,3)
+      continue
+    }
     if (name==='Song of the Day' && rows.length>=4 && nusach==='sefard') {
       append(rows.slice(0,3))
       heading('הושיענו')
@@ -268,10 +316,10 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     }
     if (nusach==='sefard' && service==='shacharit' && ['Morning Prayer','Korbanot'].includes(name)) {
       const offerings=name==='Korbanot'
-      const starts=offerings?[0,2,4,10,20,21,23,26]:[0,4,8,12]
-      const titles=offerings?['פרשת הכיור','תרומת הדשן','פרשת התמיד','פטום הקטורת','סדר המערכה','תפילת רבי נחוניא בן הקנה','ריבון העולמים','איזהו מקומן']
+      const starts=offerings?[0,2,4,10,20,21,23,24,26]:[0,4,8,12]
+      const titles=offerings?['פרשת הכיור','תרומת הדשן','פרשת התמיד','פטום הקטורת','סדר המערכה','תפילת רבי נחוניא בן הקנה','ריבון העולמים','קרבן ראש חודש','איזהו מקומן']
         :['עקדת יצחק','לעולם יהא אדם','שמע ישראל','אתה הוא עד שלא נברא העולם']
-      starts.forEach((start,index)=>{if(start<rows.length) part(start,starts[index+1]??rows.length,titles[index])})
+      starts.forEach((start,index)=>{if (start<rows.length && (!offerings || start!==24 || includes('rosh'))) part(start,starts[index+1]??rows.length,titles[index])})
       continue
     }
     if (reading && service==='mincha' && name==='Ashrei') { append(rows.slice(0,1)); continue }
