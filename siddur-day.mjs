@@ -1,6 +1,10 @@
 const DAY = 86400000
 const conditions = ['rosh','chol','pesach','sukkot','chanukah','hallel','fullHallel','fast',
   'tishaBav','mentionRain','askRain','repentance','tachanun','regularTorah','yaanecha','psalm27']
+const hebrewDate = new Intl.DateTimeFormat('en-u-ca-hebrew', {
+  day:'numeric',month:'long',year:'numeric',timeZone:'UTC'
+})
+const atonementMonths = new Set(['Heshvan','Kislev','Tevet','Shevat','Adar I','Adar II'])
 const bit = (flags, index) => Boolean(flags & (1 << index))
 const weekday = day => ((day + 4) % 7 + 7) % 7
 
@@ -24,8 +28,14 @@ export function siddurDay(table, day, israel, prayer, purimDay, motzaei) {
   values.omer = Boolean(omer)
   if (omer) values['omer'+omer] = true
   if (chanukahDay && !values.rosh) values['chanukah'+chanukahDay] = true
-  const hebrewDate = new Intl.DateTimeFormat('en-u-ca-hebrew', {day:'numeric',month:'long',timeZone:'UTC'})
-  const parts = () => Object.fromEntries(hebrewDate.formatToParts(new Date(day * DAY)).map(({type,value})=>[type,value]))
+  const parts = (epochDay = day) => Object.fromEntries(hebrewDate.formatToParts(new Date(epochDay * DAY))
+    .map(({type,value})=>[type,value]))
+  if (values.rosh) {
+    const today = parts()
+    // Day 30 is the first day of Rosh Chodesh for the following month.
+    const {month,year} = today.day === '30' ? parts(day+1) : today
+    values.musafAtonement = (7*Number(year)+1)%19 < 7 && atonementMonths.has(month)
+  }
   const sukkotDate = values.sukkot ? Number(parts().day) : 0
   const firstSukkotWeekday = sukkotDate ? weekday(day - sukkotDate + 15) : -1
   function hoshanotIndex(nusach) {

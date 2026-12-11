@@ -1,4 +1,4 @@
-import {prayerClock, siddurDay} from './siddur-day.mjs?v=4'
+import {prayerClock, siddurDay} from './siddur-day.mjs?v=5'
 
 export {prayerClock,siddurDay}
 export const prayerNames = {
@@ -172,15 +172,28 @@ const musafRows = {
 }
 const inRange = (index, range) => range && index >= range[0] && index <= range[1]
 
+function musafSeason(row, rain) {
+  if (typeof row !== 'string') return row
+  const combined = row.match(/^בקיץ: (.+) בחורף: (.+)$/u)
+  if (combined) return combined[rain ? 2 : 1]
+  const single = row.match(/^(בקיץ|בחורף) (?:- )?(.+)$/u) || row.match(/^(בקיץ|בחורף): (.+)$/u)
+  return single ? (single[1]==='בחורף')===rain ? single[2] : '' : row
+}
+
+function roshMusafRow(row, day) {
+  if (typeof row === 'string' || !row[2] || !/בשנת העיבור|בשנה מעוברת/u.test(row[1])) return row
+  const text = row[1].replace('פֶּשַׁע).','פֶּשַׁע.')
+  if (day.includes('musafAtonement')) return [row[0],text,row[2]]
+  return [row[0],text.replace(/[.,] (?:בשנת העיבור|בשנה מעוברת)[^.]+\./u,'.')]
+}
+
 function cholMusafRow(rows,nusach,day,index,repetition) {
   const row = rows[index]
   const sukkot = day.sukkotDate
   const hoshana = sukkot===21
   const text = value => typeof value==='string' ? value : value[1]
   const term = () => text(row).replace(/^(?:לפסח -|סוכות -|בפסח:|בסוכות:) /u,'')
-  const rain = day.includes('mentionRain')
   if (nusach==='ashkenaz') {
-    if (index===6 || index===7) return (index===6)===rain ? text(row).split(': ')[1] : ''
     if (inRange(index,[11,31]) && (hoshana ? index>=21 : index<=21)) return ''
     if (index===28 || index===30) return ''
     if (index===38) return text(row).replace(/ לשבת: .*? וּ /u,' ')
@@ -204,7 +217,6 @@ function cholMusafRow(rows,nusach,day,index,repetition) {
     return row
   }
   if (nusach==='sefard') {
-    if (index===5) return rain ? text(row).split('בחורף: ')[1] : text(row).split(' בחורף:')[0].slice(6).trim()
     if (inRange(index,[8,11]) && (hoshana ? index>=10 : index<=9)) return ''
     if (index===15 || index===20 || index===22 || index===76) return text(row).replace(/\([^)]*(?:לשבת|בשבת)[^)]*\)/gu,'').replace(/ {2,}/gu,' ').trim()
     if ([16,18,23,25].includes(index)) return (index===18 || index===25)===Boolean(sukkot) ? term() : ''
@@ -219,7 +231,6 @@ function cholMusafRow(rows,nusach,day,index,repetition) {
     if (index===81 && repetition) return ''
     return row
   }
-  if (index===4) return rain ? text(row).split('בחורף: ')[1] : text(row).split(' בחורף:')[0].slice(6).trim()
   if (index===6 || index===7 || index===13 || inRange(index,[29,31])) return ''
   if (index===12) return text(row).replace(/ בשבת \([^)]*\)/u,' ')
   if (index===21) return text(row).replace(/ בשבת .*? וְ /u,' ')
@@ -429,10 +440,13 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     }
     if (name==='Mussaf') {
       const [prayerEnd,afterPrayer,publicRanges,silentRange,hanukkahRange] = musafRows[nusach][condition]
+      const musafRow = (row,index,repetition) => musafSeason(
+        condition==='chol' ? cholMusafRow(rows,nusach,day,index,repetition) : roshMusafRow(row,day),
+        includes('mentionRain'))
       const dateAllows = index => !inRange(index,hanukkahRange) || includes('chanukah')
       append(rows.slice(0,afterPrayer).map((row,index)=>
         dateAllows(index) && !publicRanges.some(range=>inRange(index,range))
-          ? condition==='chol' ? cholMusafRow(rows,nusach,day,index,false) : row : ''),false)
+          ? musafRow(row,index,false) : ''),false)
       if (publicPrayer) {
         const key = 'repetition:Mussaf'
         const repeat = expanded.has(key)
@@ -441,7 +455,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
         if (repeat) {
           append(rows.slice(0,prayerEnd).map((row,index)=>
             dateAllows(index) && !inRange(index,silentRange)
-              ? condition==='chol' ? cholMusafRow(rows,nusach,day,index,true) : row : ''),true)
+              ? musafRow(row,index,true) : ''),true)
         }
       }
       order = 1 + afterPrayer
