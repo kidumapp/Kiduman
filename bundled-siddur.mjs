@@ -90,6 +90,9 @@ const ashkenazPreparatorySections = [
   [146,'קדיש דרבנן','Kaddish']
 ]
 
+const torahBlessingsTitle = 'ברכות העולה לתורה'
+const torahBlessingRows = {ashkenaz:[15,23],sefard:[16,24],mizrach:[9,18]}
+
 function appendTorahService(edition, nusach, day, key, data, mincha, heading, append) {
   const ashkenaz = nusach === 'ashkenaz', sefard = nusach === 'sefard'
   const morning = edition.shacharit
@@ -106,18 +109,8 @@ function appendTorahService(edition, nusach, day, key, data, mincha, heading, ap
     if (note) append([['note',note]],true)
     groups.forEach((group,index)=>{
       if (secondScroll && (index===0 || index===secondScroll)) heading(index===0?'ספר ראשון':'ספר שני')
-      if (aliyot) {
-        heading(['כהן','לוי','שלישי','רביעי'][index], false)
-        if (ashkenaz) part(15,21)
-        else if (sefard) part(16,22)
-        else part(9,16)
-      }
+      if (aliyot) heading(['כהן','לוי','שלישי','רביעי'][index], false)
       append(group.map(verse=>data.verses[verse]),true)
-      if (aliyot) {
-        if (ashkenaz) part(21,23)
-        else if (sefard) part(22,24)
-        else part(16,18)
-      }
     })
   }
   heading(data.readings[key][0])
@@ -131,6 +124,8 @@ function appendTorahService(edition, nusach, day, key, data, mincha, heading, ap
     else part(4,6)
     part(6,9)
   }
+  heading(torahBlessingsTitle)
+  part(...torahBlessingRows[nusach])
   reading(key,true)
   if (key==='tisha') { kaddish(); reading('haftarahTisha') }
   else if (mincha && (ashkenaz || sefard)) reading('haftarahFast')
@@ -501,6 +496,13 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       continue
     }
     const amidah=amidahNames.includes(name)
+    if (name==='Torah Reading' && condition==='regularTorah') {
+      const [start] = torahBlessingRows[nusach]
+      append(rows.slice(0,start))
+      heading(torahBlessingsTitle)
+      append(rows.slice(start),publicPrayer,start)
+      continue
+    }
     append(rows,publicPrayer && (!amidah || service==='arvit'))
     if (amidah && publicPrayer && service!=='arvit' && rows.some(row=>Array.isArray(row)&&publicRow(row[0]))) {
       const key='repetition:'+name
