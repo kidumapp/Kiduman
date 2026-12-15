@@ -341,7 +341,17 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       }
       if (nusach==='mizrach' && service==='mincha' && name==='Vidui' && rowIndex===15) return
       if (!torahRows && name==='Torah Reading' && condition==='regularTorah' && day.includes('tishaBav')) return
-      const note=rule.split('&').includes('note')
+      // Repetitions are prayer text even when the publisher marked them as small print.
+      if (noteRanges?.length && text.includes('\n')) {
+        const lines=text.split('\n').map(line=>line.trim())
+        noteRanges=noteRanges.filter(([a,b])=>{
+          const parts=text.slice(a,b).trim().split('\n')
+          return !parts.every(line=>line.trim() && lines.filter(item=>item===line.trim()).length>=3)
+        })
+      }
+      const fullRubric=noteRanges?.some(([a,b])=>!text.slice(0,a).trim() && !text.slice(b).trim())
+      const note=rule.split('&').includes('note') || Boolean(fullRubric && !/[\u05b0-\u05bb\u05c7]/u.test(text))
+      if (note && fullRubric) noteRanges=null
       const beforeNightKinot = kinotSections && prayer==='arvit' && nusach==='sefard' && inRange(rowIndex,[97,102])
       if (!beforeNightKinot && !torahRows && stable%2048<1500 && (name==='Amidah' || name==='Amida') &&
           !rule.split('&').includes('never')) rule=amidahCondition(service,nusach,rowIndex,rule)
@@ -356,9 +366,13 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       if (!text || !includes(rule) || publicRow(rule) && !includePublic) return
       const subsection = nusach==='ashkenaz' && service==='shacharit' && name==='Preparatory Prayers'
         ? ashkenazPreparatorySections.findLast(([from])=>start+index>=from) : undefined
-      const contentsTitle = morning && !note ? morningContents[morning.anchors.indexOf(start+index)] : undefined
+      const subheading = service==='shacharit' && !note && name.startsWith('Ashrei')
+        ? rule.split('&').includes('yaanecha') && plain.startsWith('למנצח') ? 'למנצח – יענך'
+          : plain.startsWith('ובא לציון גואל') ? 'ובא לציון' : undefined
+        : undefined
+      const contentsTitle = subheading || (morning && !note ? morningContents[morning.anchors.indexOf(start+index)] : undefined)
       const paragraphStart = morning && !note && (Boolean(contentsTitle) || morning.breaks.includes(start+index))
-      result.push({text,stable,note,noteRanges,contentsTitle,paragraphStart,sectionName:torahRows ? 'Torah Reading' : subsection?.[2] || name,sectionHeading:subsection?.[1],
+      result.push({text,stable,note,noteRanges,subheading,contentsTitle,paragraphStart,sectionName:torahRows ? 'Torah Reading' : subsection?.[2] || name,sectionHeading:subsection?.[1],
         rain:rule==='mentionRain'||rule==='askRain'})
     })
     if (specialSection || reading && service==='mincha' && amidahNames.includes(name)) {
@@ -384,7 +398,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       }
       continue
     }
-    const expandable = optional || name.includes('Korbanot') || ['Offerings','Incense Offering'].includes(name) || name.startsWith('VeYir')
+    const expandable = name==='Beit Yaakov' || optional || name.includes('Korbanot') || ['Offerings','Incense Offering'].includes(name) || name.startsWith('VeYir')
     const open = !expandable || expanded.has(name)
     const minchaEnding = service==='mincha' && (name==='Tachanun' || name==='Vidui') && !day.includes('tachanun')
     heading(minchaEnding ? 'סיום התפילה' : label,expandable ? name : undefined)

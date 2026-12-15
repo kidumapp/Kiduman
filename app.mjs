@@ -1,4 +1,5 @@
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=14'
+import {studyRef} from './study-link.mjs'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=15'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -85,11 +86,53 @@ function library() {
   search.append(input, node('button', 'פתיחה', {className:'primary'}))
   search.onsubmit = event => {
     event.preventDefault()
-    if (input.value.trim()) openRef(input.value.trim())
+    if (input.value.trim()) openRef(studyRef(input.value) || input.value.trim())
   }
   const grid = node('div', '', {className:'grid'})
   grid.append(...books.map(([label, ref, group]) => card(label, group, () => openRef(ref))))
-  view.append(search, grid)
+  const share=node('details','',{className:'card'})
+  share.append(node('summary','שיתוף לימוד בקבוצה'))
+  const title=node('input','',{placeholder:'ישעיהו ו׳ פסוק ג׳',maxLength:300})
+  const extra=node('input','',{type:'url',placeholder:'קישור לקבוצה או ל־Drive (רשות)',dir:'ltr'})
+  const file=node('input','',{type:'file'})
+  const output=node('div','')
+  const preview=()=>{
+    output.replaceChildren()
+    const ref=studyRef(title.value)
+    if (!ref) {
+      output.append(node('p','אפשר להזין למשל ישעיהו ו׳ או ישעיהו ו׳ פסוק ג׳.'))
+      return
+    }
+    const url=new URL('#read/'+encodeURIComponent(ref),location.href).href
+    output.append(link('פתיחה בקידומן · '+ref,url))
+    const more=extra.value.trim()
+    if (more && (!extra.validity.valid || !/^https:\/\//i.test(more))) {
+      output.append(node('p','יש להזין קישור HTTPS תקין.'))
+      return
+    }
+    const message=[ref+' · לימוד בקידומן',url,more].filter(Boolean).join('\n')
+    const box=node('textarea','',{readOnly:true,value:message,rows:4})
+    box.setAttribute('aria-label','הודעה לשיתוף')
+    output.append(node('br',''),box,node('br',''))
+    if (navigator.share) output.append(button('שיתוף בהודעות',async()=>{
+      try {await navigator.share({text:message})} catch(e) {if (e.name!=='AbortError') throw e}
+    }))
+    output.append(button('העתקת ההודעה',async()=>{
+      box.select()
+      await navigator.clipboard.writeText(message)
+      status('ההודעה הועתקה')
+    }))
+  }
+  title.oninput=extra.oninput=preview
+  file.onchange=()=>{if(file.files.length){title.value=file.files[0].name;preview()}}
+  for(const [name,field] of [['מראה מקום או שם קובץ',title],['בחירת קובץ לזיהוי השם בלבד',file],['קישור נוסף לשיתוף (רשות)',extra]]) {
+    const label=node('label',name)
+    label.append(node('br',''),field)
+    share.append(label,node('br',''))
+  }
+  share.append(node('p','הקובץ נשאר במכשיר. מי שמקבל קישור ל־Drive צריך הרשאה לפתוח אותו.'),output)
+  view.append(search,share,grid)
+
 }
 
 function dailyLink(program, day) {
@@ -961,6 +1004,16 @@ function renderPage(state, target) {
   state.rows.slice(start, start + 80).forEach(row => {
     const paragraph = node('p', '')
     paragraph.dataset.offset = row.offset
+    const labels=state.bookmarks.filter(item=>item.offset===row.offset).map(item=>item.name)
+    const showPersonal=()=>{
+      if (!labels.length) return
+      const personal=node('small','✎ '+labels.join('\n✎ '))
+      personal.style.display='block'
+      personal.style.whiteSpace='pre-wrap'
+      personal.style.overflowWrap='anywhere'
+      personal.style.fontSize='.88em'
+      paragraph.append(personal)
+    }
     if (state.entry.bundled && row.heading) {
       const text=node('strong',row.text)
       paragraph.className='siddur-heading'
@@ -972,6 +1025,7 @@ function renderPage(state, target) {
         toggle.setAttribute('aria-expanded',String(expanded))
         paragraph.append(toggle)
       } else paragraph.append(text)
+      showPersonal()
       state.article.append(paragraph)
       return
     }
@@ -979,6 +1033,11 @@ function renderPage(state, target) {
       paragraph.className='siddur-rubric'
       paragraph.hidden=!siddurOptions.notes
     } else if (row.rain) paragraph.className='siddur-rain'
+    if (row.subheading && siddurOptions.headings) {
+      const title=node('strong',row.subheading,{className:'siddur-heading'})
+      title.style.display='block'
+      paragraph.append(title)
+    }
     const prayerSource = state.entry.type==='prayer' && (row.sourceRef || row.linkedSources?.length)
     const address = readingAddress(row.address, preferences.addressStyle)
     if (address) {
@@ -995,17 +1054,13 @@ function renderPage(state, target) {
     if (state.entry.bundled) {
       paragraph.classList.add('siddur-body')
       if (!paragraph.hidden) {
-        if (pendingSiddurBreak || row.paragraphStart) paragraph.classList.add('siddur-paragraph-start')
+        if (pendingSiddurBreak || row.paragraphStart || row.subheading && !siddurOptions.headings) paragraph.classList.add('siddur-paragraph-start')
         pendingSiddurBreak=false
       }
     }
     const visibleText = state.entry.bundled ? displayPrayerRow(row,siddurOptions.accents) : state.siddurAccents?.get(row.offset) || row.text
-    const bookmark = state.bookmarks.find(item => item.offset === row.offset)
     if (row.offset === state.mark) paragraph.classList.add('last-position')
-    if (bookmark) {
-      paragraph.classList.add('bookmarked')
-      paragraph.title = bookmark.name
-    }
+    if (labels.length) paragraph.classList.add('bookmarked')
     const extras = state.extras.get(start + state.article.childElementCount) || []
     const source = value => {
       const presented = (state.siddurAccents?.has(row.offset) || state.entry.bundled && siddurOptions.accents) && preferences.vocalization==='vowels' && !state.sourceStyle?.stripNiqqud
@@ -1053,6 +1108,7 @@ function renderPage(state, target) {
       paragraph.append(repeat)
     }
     for (const item of extras) if (item[3] === undefined) note(item)
+    showPersonal()
     if (speaking?.state === state && speaking.index === start + state.article.childElementCount)
       paragraph.classList.add('speech-row')
     state.article.append(paragraph)
@@ -1435,22 +1491,27 @@ function showBookmarks(state) {
     contents.append(node('summary','תוכן עניינים'))
     appendPrayerContents(state,contents)
     const saved = node('details','')
-    saved.append(node('summary','סימניות אישיות'))
-    content.append(contents,saved)
+    saved.open=state.bookmarks.length>0
+    saved.append(node('summary','סימניות והערות אישיות'))
+    content.append(saved,contents)
     renderBookmarks(state,saved)
   } else renderBookmarks(state,content)
 }
 
 function renderBookmarks(state,content) {
+  let editing=null
   const list = node('ul', '', {className:'bookmark-list'})
   const render = () => {
     list.replaceChildren()
     for (const item of state.bookmarks) {
       const row = node('li', '')
       row.append(button(item.name, () => { toolsDialog.close(); jumpTo(state,item.offset) }),
+        button('עריכה',()=>{ editing=item; name.value=item.name; name.focus() }),
         button('הסרה', async () => {
-          state.bookmarks = state.bookmarks.filter(bookmark => bookmark !== item)
-          await write(state.bookmarkKey,state.bookmarks)
+          if (editing===item) {editing=null;name.value=''}
+          const kept=state.bookmarks.filter(bookmark=>bookmark!==item)
+          await write(state.bookmarkKey,kept)
+          state.bookmarks=kept
           renderPage(state, rowOffset(state.rows,currentOffset(state)))
           render()
         }))
@@ -1459,24 +1520,29 @@ function renderBookmarks(state,content) {
     if (!list.childElementCount) list.append(node('li','אין סימניות בקטע הזה.'))
   }
   const form = node('form', '', {className:'inline'})
-  const name = node('input','',{type:'text',required:true,maxLength:80,placeholder:'שם לסימנייה'})
-  name.setAttribute('aria-label','שם לסימנייה')
-  form.append(name,node('button','הוספה במיקום הנוכחי',{type:'submit'}))
+  const name = node('textarea','',{required:true,maxLength:4000,placeholder:'שם לסימנייה או הערה אישית',rows:3})
+  name.setAttribute('aria-label','שם לסימנייה או הערה אישית')
+  form.append(name,node('button','שמירה',{type:'submit'}))
   form.onsubmit = event => {
     event.preventDefault()
     protect(async () => {
       const label = name.value.trim()
       if (!label) return
-      const offset = currentOffset(state)
-      state.bookmarks = [...state.bookmarks.filter(item => item.offset !== offset),{name:label,offset}]
-        .sort((a,b) => a.offset - b.offset)
-      await write(state.bookmarkKey,state.bookmarks)
-      renderPage(state,rowOffset(state.rows,offset))
+      const first=rowOffset(state.rows,currentOffset(state))
+      const target=state.rows.slice(first).find(row=>!row.heading && !row.note)
+      if (!editing && !target) throw new Error('יש לעבור לשורת לימוד לפני השמירה')
+      const offset=editing?.offset ?? target.offset
+      const updated=[...state.bookmarks.filter(item=>item!==editing),{name:label,offset}]
+        .sort((a,b)=>a.offset-b.offset)
+      await write(state.bookmarkKey,updated)
+      state.bookmarks=updated
+      editing=null
+      renderPage(state,rowOffset(state.rows,currentOffset(state)))
       name.value = ''
       render()
     })
   }
-  content.append(form,list)
+  content.append(node('p','הערה חדשה תוצג ליד שורת הלימוד העליונה ותישמר בדפדפן הזה.'),form,list)
   render()
 }
 
@@ -2114,7 +2180,7 @@ function readerControls(state) {
     ...(!document.body.classList.contains('reading-fullscreen') ? [iconTool('home','בית',readerHome)] : []),
     iconTool('appearance','הגדרות קריאה',()=>readingSettings.showModal()),
     iconTool('search','חיפוש בטקסט',()=>findInReader(state)),
-    iconTool('bookmark',state.entry.bundled?'סימניות ותוכן עניינים':'סימניות',()=>showBookmarks(state)),
+    iconTool('bookmark',state.entry.bundled?'סימניות ותוכן עניינים':'סימניות והערות אישיות',()=>showBookmarks(state)),
     iconTool('mark','מיקום וסימוני קריאה',()=>showPositionTools(state)),
     iconTool('share','שיתוף הטקסט',()=>shareContent({title:state.entry.title,text:window.getSelection()?.toString()||state.raw})),
     iconTool(speaking?.state===state?'stop':'audio',speaking?.state===state?'עצירת הקראה':'הקראה',()=>readAloud(state,state.aloud)),
