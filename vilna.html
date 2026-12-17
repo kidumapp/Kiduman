@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>צורת הדף · קידומן</title>
+<link rel="stylesheet" href="./styles.css?v=20">
+<main>
+  <h1>צורת הדף</h1>
+  <p id="daf"></p>
+  <nav id="pages" aria-label="עמודי הדף" hidden></nav>
+  <p id="credit" hidden>הסריקות נפתחות אצל Shas.org. מקור הסריקות HebrewBooks והוצאת ח. וגשל.</p>
+  <p><a href="./#daily">ללימוד היומי בקידומן</a></p>
+</main>
+<script type="module">
+const tractates = new Map([["Berakhot","berachos"],["Shabbat","shabbos"],["Eruvin","eruvin"],["Pesachim","pesachim"],["Shekalim","shekalim"],["Jerusalem Talmud Shekalim","shekalim"],["Yoma","yoma"],["Sukkah","sukkah"],["Beitzah","beitzah"],["Rosh Hashanah","rosh-hashanah"],["Taanit","taanis"],["Ta'anit","taanis"],["Megillah","megillah"],["Moed Katan","moed-katan"],["Chagigah","chagigah"],["Yevamot","yevamos"],["Ketubot","kesubos"],["Nedarim","nedarim"],["Nazir","nazir"],["Sotah","sotah"],["Gittin","gittin"],["Kiddushin","kiddushin"],["Bava Kamma","bava-kamma"],["Bava Metzia","bava-metzia"],["Bava Batra","bava-basra"],["Sanhedrin","sanhedrin"],["Makkot","makkos"],["Shevuot","shevuos"],["Avodah Zarah","avodah-zarah"],["Horayot","horayos"],["Zevachim","zevachim"],["Menachot","menachos"],["Chullin","chullin"],["Bekhorot","bechoros"],["Arakhin","arachin"],["Temurah","temurah"],["Keritot","kereisos"],["Meilah","meilah"],["Kinnim","kinim"],["Tamid","tamid"],["Middot","middos"],["Niddah","niddah"]])
+const ref = (new URLSearchParams(location.search).get('ref') || '').trim()
+const match = /^(.+?)\s+(\d{1,3})([ab])?(?=[:\s–-]|$)/u.exec(ref)
+const tractate = match && tractates.get(match[1])
+const daf = match && Number(match[2])
+const title = document.querySelector('#daf')
+const pages = document.querySelector('#pages')
+if (tractate && daf >= 2) {
+  title.textContent = ref
+  const sides = match[3] === 'b' ? ['b','a'] : ['a','b']
+  for (const side of sides) {
+    const url = new URL('https://www.shas.org/daf-pdf/api/')
+    url.search = new URLSearchParams({masechta:tractate,daf:String(daf),amud:side})
+    const link = document.createElement('a')
+    link.href = url.href
+    link.textContent = side === 'a' ? 'פתח עמוד א׳ ב־Shas.org' : 'פתח עמוד ב׳ ב־Shas.org'
+    pages.append(link,document.createElement('br'))
+  }
+  pages.hidden = false
+  document.querySelector('#credit').hidden = false
+} else {
+  title.textContent = 'לא נמצא דף סרוק למראה המקום הזה. אפשר לחזור ללימוד הטקסט בקידומן.'
+}
+</script>
+</html>
