@@ -110,9 +110,12 @@ const prayerCommentarySections = new Map([
 export function sectionCommentaries(sectionName,title) {
   const [olat,sacks] = prayerCommentarySections.get(sectionName) ||
     (title==='תרומת הדשן' ? ['Korbanot','Offerings'] : [])
-  if (!olat) return []
-  return [
+  const sources = olat ? [
     {ref:'Olat Reiyah, '+olat,name:'עולת ראיה · פירוש למקטע'},
     {ref:'Rabbi Sacks on Siddur, Weekdays, '+sacks,name:'פירוש הרב יונתן זקס',language:'אנגלית'}
-  ]
+  ] : []
+  const abudarham = ['Amidah','Amida'].includes(sectionName) ? 'Amidah'
+    : sectionName==='Morning Blessings' ? 'Morning Blessings' : ''
+  if (abudarham) sources.push({ref:'Abudarham, Weekday Prayers, '+abudarham,name:'אבודרהם · פירוש למקטע'})
+  return sources
 }
