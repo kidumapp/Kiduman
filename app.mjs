@@ -238,11 +238,14 @@ async function refreshStudyHeader(state) {
 }
 
 function readerHeaderHeight(value) {
-  return Math.min(96,Math.max(0,Math.round(Number(value)||0)))
+  return Math.min(96,Math.max(-96,Math.round(Number(value)||0)))
 }
 
 function resizeReaderHeader(header,value) {
-  header.style.setProperty('--reader-header-extra',readerHeaderHeight(value)+'px')
+  const height=readerHeaderHeight(value)
+  header.classList.toggle('toolbar-compact',height<0)
+  header.style.setProperty('--reader-header-extra',Math.max(0,height)+'px')
+  header.style.setProperty('--reader-header-row',Math.max(12,49+height)+'px')
 }
 
 function placeReaderHeader(state) {
@@ -254,7 +257,7 @@ function placeReaderHeader(state) {
 }
 
 function headerResizeGrip(header) {
-  const grip = node('button','⠿',{type:'button',className:'reader-header-grip'})
+  const grip = node('button','',{type:'button',className:'reader-header-grip'})
   grip.setAttribute('aria-label','שינוי גובה הכותרות')
   let drag
   let suppressClick=false
@@ -289,7 +292,7 @@ function headerResizeGrip(header) {
   })
   grip.addEventListener('click',()=>{
     if (suppressClick) { suppressClick=false; return }
-    save((readerHeaderHeight(preferences.readerHeaderExtra)+12)%108)
+    save(readerHeaderHeight(preferences.readerHeaderExtra)<0?0:-36)
   })
   return grip
 }
@@ -301,6 +304,11 @@ const readerHeaderPosition=selectOption('מיקום הכותרות',[['top','ל�
     await write('preferences',preferences)
   })
 readingSettings.querySelector('#reading-settings-title').after(readerHeaderPosition)
+for (const swatch of readingSettings.querySelectorAll('[data-reader-paper]')) swatch.onclick=()=>protect(async()=>{
+  preferences.readingTheme=swatch.dataset.readerPaper
+  if (preferences.readingTheme==='night') preferences.nightPaper='#000000'
+  await saveDesign('readingTheme')
+})
 
 function readerHeader(state) {
   const {entry}=state
@@ -1390,18 +1398,19 @@ function prayerSections(state) {
   return sections.filter(section => section.rows.length)
 }
 
-async function siddurSources(state, selected) {
-  const sections = prayerSections(state)
+async function siddurSources(state, selected, commentaryOnly=false) {
+  const sections = prayerSections(state).filter(section=>!commentaryOnly ||
+    sectionCommentaries(section.source,section.title).length)
   const offset = selected?.offset ?? currentOffset(state)
   const section = sections.findLast(item=>item.start<=offset) || sections[0]
-  const content = readerDialog('מקורות ופירושים בסידור')
+  const content = readerDialog(commentaryOnly?'בחירת פירוש לתפילה':'מקורות ופירושים בסידור')
   if (!section) {
-    content.append(node('p','אין טקסט להצגה בקטע הזה.'))
+    content.append(node('p',commentaryOnly?'אין פירוש ממופה לתפילה זו.':'אין טקסט להצגה בקטע הזה.'))
     return
   }
   if (sections.length > 1) content.append(selectOption('מקטע בתפילה',
     sections.map(item=>[String(item.start),item.title]),String(section.start),
-    value=>siddurSources(state,{offset:Number(value)})))
+    value=>siddurSources(state,{offset:Number(value)},commentaryOnly)))
   content.append(node('h3',section.title))
   const passage = node('div','',{className:'card'})
   let current
@@ -1415,7 +1424,7 @@ async function siddurSources(state, selected) {
     }
     passage.append(paragraph)
   }
-  content.append(passage)
+  if (!commentaryOnly) content.append(passage)
   if (current && current !== passage.firstElementChild) current.scrollIntoView({block:'nearest'})
 
   const report = node('p','טוען מקורות…',{role:'status'})
@@ -1427,7 +1436,7 @@ async function siddurSources(state, selected) {
     const selectedIndex = rows.findIndex(row=>row.offset===offset)
     if (selectedIndex>0) rows.unshift(...rows.splice(selectedIndex,1))
     if (state.entry.bundled) {
-      for (const row of rows)
+      if (!commentaryOnly) for (const row of rows)
         for (const [ref,name] of row.linkedSources || []) add({ref,name})
       for (const item of sectionCommentaries(section.source,section.title)) add(item)
     } else {
@@ -1463,7 +1472,7 @@ async function siddurSources(state, selected) {
             },0)))
           } catch (error) { if (feedback.isConnected) feedback.textContent=error.message }
           if (toolsDialog.open && $('#reader-tool-title').textContent===item.name)
-            source.append(button('חזרה למקטע בתפילה',()=>siddurSources(state,selected || {offset})))
+            source.append(button('חזרה למקטע בתפילה',()=>siddurSources(state,selected || {offset},commentaryOnly)))
         }))
       }
       list.append(line)
@@ -2287,6 +2296,7 @@ function readerControls(state) {
       iconTool('headings',siddurOptions.headings?'הסתרת כותרות':'הצגת כותרות',
         ()=>setSiddurOption('headings',!siddurOptions.headings,redraw)),
       iconTool('passage','מקורות ופירושים בסידור',()=>siddurSources(state)),
+      iconTool('list','בחירת פירוש לתפילה',()=>siddurSources(state,undefined,true)),
     )
     if (state.entry.hasAccents) controls.push(iconTool('type',siddurOptions.accents?'הסתרת טעמי המקרא בציטוטים':'הצגת טעמי המקרא בציטוטים',
       ()=>setSiddurOption('accents',!siddurOptions.accents,redraw)))
