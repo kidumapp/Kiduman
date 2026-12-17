@@ -28,7 +28,7 @@
   <link rel="icon" href="./kiduman.png" type="image/png">
   <link rel="apple-touch-icon" href="./kiduman.png">
   <link rel="stylesheet" href="./styles.css?v=20">
-  <script type="module" src="./app.mjs?v=36"></script>
+  <script type="module" src="./app.mjs?v=37"></script>
 </head>
 <body>
   <a class="skip" href="#main">דילוג לתוכן</a>
@@ -114,11 +114,11 @@
     <h2 id="reading-settings-title">הגדרות קריאה</h2>
     <fieldset>
       <legend>מראה הקריאה</legend>
-      <label>מצב <select id="readingTheme"><option value="auto">לפי המכשיר</option><option value="day">יום</option><option value="night">לילה</option><option value="app">לפי ערכת הנושא של האתר</option></select></label>
+      <label>רקע <select id="readingTheme"><option value="auto">לפי המכשיר</option><option value="day">יום</option><option value="night">■ לילה</option><option value="app">לפי ערכת הנושא של האתר</option></select></label>
       <label>גודל טקסט <input id="font" type="range" min="14" max="38" step="1"></label>
       <label>גופן <select id="fontFace"><option value="system">גופן מערכת</option><option value="serif">Noto Serif Hebrew (טעמים)</option><option value="sans">Noto Sans Hebrew (טעמים)</option><option value="david_libre">דוד ליברה</option><option value="semi_stam">שלמה סמי־סת״ם</option></select></label>
       <label>רוחב הטקסט <input id="width" type="range" min="25" max="68" step="1"></label>
-      <label>מרווח בין שורות <input id="spacing" type="range" min="1.2" max="2.5" step="0.05"></label>
+      <label>גובה שורות <output id="spacing-value" for="spacing"></output> <input id="spacing" type="range" min="1.2" max="2.5" step="0.05"></label>
       <label class="check"><input id="justify" type="checkbox">יישור לשני הצדדים</label>
       <label>מראי מקום <select id="addressStyle"><option value="numbers">מספרים</option><option value="hebrew">אותיות</option><option value="hidden">הסתרה</option></select></label>
       <label>ניקוד וטעמים <select id="vocalization"><option value="all">ניקוד וטעמים</option><option value="vowels">ניקוד בלבד</option><option value="plain">טקסט ללא ניקוד</option></select></label>
@@ -127,7 +127,7 @@
       <legend>צבעי קריאה</legend>
       <label>רקע יום נפוץ <select id="paper-preset"><option value="">מותאם</option><option value="#fff7e6">שמנת</option><option value="#f2e2c4">קלף</option><option value="#d7c4a3">ספיה כהה</option><option value="#ffffff">לבן</option></select></label>
       <div class="color-row">
-        <label>רקע יום <input type="color" id="dayPaper"></label><label>טקסט יום <input type="color" id="dayInk"></label>
+        <label>רקע בהיר <input type="color" id="dayPaper"></label><label>טקסט יום <input type="color" id="dayInk"></label>
         <label>רקע לילה <input type="color" id="nightPaper"></label><label>טקסט לילה <input type="color" id="nightInk"></label>
       </div>
       <button type="button" id="automatic-ink">צבע טקסט אוטומטי ביום ובלילה</button>
