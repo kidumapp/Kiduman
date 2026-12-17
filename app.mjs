@@ -2230,6 +2230,14 @@ function readerControls(state) {
     iconTool('notes','מקורות ופירושים בסידור',()=>siddurSources(state)),
     iconTool('type',state.siddurAccents?'הסתרת טעמי המקור':'טעמי המקרא בציטוטים',()=>toggleSiddurAccents(state)))
   if (state.entry.type==='daily') controls.push(iconTool('previous','הצג סוף הלימוד הקודם',()=>showPreviousStudy(state)))
+  if (state.entry.type==='daily' && /^daf yomi$/i.test(state.entry.program)) {
+    const ref = state.entry.sourceRefs?.[0] || state.entry.ref
+    if (ref) controls.push(iconTool('source','צורת הדף',()=>{
+      const url = new URL('./vilna.html',location.href)
+      url.searchParams.set('ref',ref)
+      window.open(url,'_blank','noopener')
+    }))
+  }
   if (torahReferences(state.refs)) controls.push(iconTool('source','שניים מקרא ואחד תרגום',async()=>{
     if (state.mode==='shnayim') { await setReadingMode(state,'source',new Map()); return }
     const translation=await onkelos(state.refs,state.rows)
