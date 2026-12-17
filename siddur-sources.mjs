@@ -115,7 +115,8 @@ export function sectionCommentaries(sectionName,title) {
     {ref:'Rabbi Sacks on Siddur, Weekdays, '+sacks,name:'פירוש הרב יונתן זקס',language:'אנגלית'}
   ] : []
   const abudarham = ['Amidah','Amida'].includes(sectionName) ? 'Amidah'
-    : sectionName==='Morning Blessings' ? 'Morning Blessings' : ''
+    : sectionName==='Morning Blessings' ? 'Morning Blessings'
+    : ['The Shema','Blessings of the Shema'].includes(sectionName) ? 'Blessings on the Shema' : ''
   if (abudarham) sources.push({ref:'Abudarham, Weekday Prayers, '+abudarham,name:'אבודרהם · פירוש למקטע'})
   return sources
 }
