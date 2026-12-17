@@ -27,8 +27,8 @@
   </script>
   <link rel="icon" href="./kiduman.png" type="image/png">
   <link rel="apple-touch-icon" href="./kiduman.png">
-  <link rel="stylesheet" href="./styles.css?v=21">
-  <script type="module" src="./app.mjs?v=41"></script>
+  <link rel="stylesheet" href="./styles.css?v=22">
+  <script type="module" src="./app.mjs?v=42"></script>
 </head>
 <body>
   <a class="skip" href="#main">דילוג לתוכן</a>
@@ -114,6 +114,10 @@
     <h2 id="reading-settings-title">הגדרות קריאה</h2>
     <fieldset>
       <legend>מראה הקריאה</legend>
+      <div class="reader-paper-swatches" role="group" aria-label="רקע הקריאה">
+        <button type="button" data-reader-paper="day" aria-label="רקע יום" title="רקע יום"></button>
+        <button type="button" data-reader-paper="night" aria-label="רקע לילה" title="רקע לילה"></button>
+      </div>
       <label>רקע <select id="readingTheme"><option value="auto">לפי המכשיר</option><option value="day">יום</option><option value="night">■ לילה</option><option value="app">לפי ערכת הנושא של האתר</option></select></label>
       <label>גודל טקסט <input id="font" type="range" min="14" max="38" step="1"></label>
       <label>גופן <select id="fontFace"><option value="system">גופן מערכת</option><option value="serif">Noto Serif Hebrew (טעמים)</option><option value="sans">Noto Sans Hebrew (טעמים)</option><option value="david_libre">דוד ליברה</option><option value="semi_stam">שלמה סמי־סת״ם</option></select></label>
