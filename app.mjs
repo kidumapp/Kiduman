@@ -237,6 +237,71 @@ async function refreshStudyHeader(state) {
   state.advance.textContent=current?'מעבר ליום הבא':'סיום ומעבר ליום הבא'
 }
 
+function readerHeaderHeight(value) {
+  return Math.min(96,Math.max(0,Math.round(Number(value)||0)))
+}
+
+function resizeReaderHeader(header,value) {
+  header.style.setProperty('--reader-header-extra',readerHeaderHeight(value)+'px')
+}
+
+function placeReaderHeader(state) {
+  const bottom = preferences.readerHeaderBottom===true
+  state.toolbar.classList.toggle('toolbar-bottom',bottom)
+  if (bottom) view.append(state.toolbar)
+  else view.prepend(state.toolbar)
+  resizeReaderHeader(state.toolbar,preferences.readerHeaderExtra)
+}
+
+function headerResizeGrip(header) {
+  const grip = node('button','⠿',{type:'button',className:'reader-header-grip'})
+  grip.setAttribute('aria-label','שינוי גובה הכותרות')
+  let drag
+  let suppressClick=false
+  const save = value => {
+    preferences.readerHeaderExtra=readerHeaderHeight(value)
+    resizeReaderHeader(header,preferences.readerHeaderExtra)
+    protect(()=>write('preferences',preferences))
+  }
+  const adjustment = event => (event.clientY-drag.y)*(preferences.readerHeaderBottom?-1:1)
+  grip.addEventListener('pointerdown',event=>{
+    if (drag || event.button!==0) return
+    suppressClick=false
+    drag={id:event.pointerId,y:event.clientY,size:readerHeaderHeight(preferences.readerHeaderExtra),moved:false}
+    grip.setPointerCapture(event.pointerId)
+  })
+  grip.addEventListener('pointermove',event=>{
+    if (drag?.id!==event.pointerId) return
+    const delta=adjustment(event)
+    drag.moved ||= Math.abs(delta)>=4
+    if (drag.moved) resizeReaderHeader(header,drag.size+delta)
+  })
+  grip.addEventListener('pointerup',event=>{
+    if (drag?.id!==event.pointerId) return
+    suppressClick=drag.moved
+    if (drag.moved) save(drag.size+adjustment(event))
+    drag=undefined
+  })
+  grip.addEventListener('lostpointercapture',()=>{
+    if (!drag) return
+    resizeReaderHeader(header,drag.size)
+    drag=undefined
+  })
+  grip.addEventListener('click',()=>{
+    if (suppressClick) { suppressClick=false; return }
+    save((readerHeaderHeight(preferences.readerHeaderExtra)+12)%108)
+  })
+  return grip
+}
+
+const readerHeaderPosition=selectOption('מיקום הכותרות',[['top','למעלה'],['bottom','למטה']],
+  preferences.readerHeaderBottom?'bottom':'top',async value=>{
+    preferences.readerHeaderBottom=value==='bottom'
+    if (reader) placeReaderHeader(reader)
+    await write('preferences',preferences)
+  })
+readingSettings.querySelector('#reading-settings-title').after(readerHeaderPosition)
+
 function readerHeader(state) {
   const {entry}=state
   const header=node('header','',{className:'reader-toolbar'})
@@ -258,7 +323,7 @@ function readerHeader(state) {
     state.fullscreenDate=button(hebrew+' · '+civil.split(' · ')[0],()=>openStudyDate(state),'reader-fullscreen-date')
     state.fullscreenDate.setAttribute('aria-label','בחירת תאריך לימוד · '+hebrew+' · '+civil)
   } else header.append(node('h1',entry.title,{className:'reader-title'}))
-  header.append(state.fullscreen)
+  header.append(state.fullscreen,headerResizeGrip(header))
   return header
 }
 
@@ -929,6 +994,7 @@ async function renderReader(entry, ticket) {
   if (entry.type==='daily') view.append(node('h1',entry.title,{className:'daily-reader-title'}))
   view.append(actions,state.tabs,state.region,pages,state.progress)
   if (state.fullscreenDate) view.append(state.fullscreenDate)
+  placeReaderHeader(state)
   if (entry.type==='daily' || entry.prayer==='bedtimeShema') state.progress.classList.add('show-in-fullscreen')
   if (entry.type==='daily') readerPanel.prepend(button('הצג סוף הלימוד הקודם',() => showPreviousStudy(state),'previous-study'))
   renderArrows(state)
