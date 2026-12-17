@@ -24,6 +24,8 @@ function request(name, type) {
 
 export const loadSiddurCalendar = () => request('calendar.bin','binary')
 
+const shirHamaalot = "שִׁיר הַמַּעֲלוֹת. בְּשׁוּב יְהוָה אֶת שִׁיבַת צִיּוֹן הָיִינוּ כְּחֹלְמִים. אָז יִמָּלֵא שְׂחוֹק פִּינוּ וּלְשׁוֹנֵנוּ רִנָּה אָז יֹאמְרוּ בַגּוֹיִם הִגְדִּיל יְהוָה לַעֲשׂוֹת עִם אֵלֶּה. הִגְדִּיל יְהוָה לַעֲשׂוֹת עִמָּנוּ הָיִינוּ שְׂמֵחִים. שׁוּבָה יְהוָה אֶת שְׁבִיתֵנוּ כַּאֲפִיקִים בַּנֶּגֶב. הַזֹּרְעִים בְּדִמְעָה בְּרִנָּה יִקְצֹרוּ. הָלוֹךְ יֵלֵךְ וּבָכֹה נֹשֵׂא מֶשֶׁךְ הַזָּרַע בֹּא יָבֹא בְרִנָּה נֹשֵׂא אֲלֻמֹּתָיו."
+
 const publicRow = condition => condition.split('&').includes('congregation')
 const fastTitles = {gedalia:'צום גדליה',tevet:'עשרה בטבת',esther:'תענית אסתר',tamuz:'שבעה עשר בתמוז'}
 const amidahNames = ['Amidah','Amida','Mussaf']
@@ -316,6 +318,27 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
           (nusach==='sefard' && start+index>=103 || nusach==='mizrach' && start+index>=59)) return
       let [rule,text,noteRanges,wedding]=typeof row==='string'?['',row]:row
       const rowIndex = start+index
+      if (name==='birkatHamazon') {
+        const ashkenaz = nusach==='ashkenaz', sefard = nusach==='sefard'
+        const zimunStart = sefard ? 2 : 4
+        const zimunEnd = ashkenaz ? 20 : sefard ? 17 : 15
+        if (ashkenaz && rowIndex===0) return
+        if ((ashkenaz && rowIndex===1) || (sefard && rowIndex===0)) {
+          const shir = !day.includes('tachanun')
+          const label = shir ? 'שיר המעלות' : 'על נהרות בבל'
+          result.push({text:label,heading:true,stable:sectionIndex*2048+800,sectionName:label})
+          if (shir) { text=shirHamaalot; noteRanges=null }
+        }
+        if (rowIndex>=zimunStart && rowIndex<zimunEnd) {
+          if (!publicPrayer && meal!=='wedding' && meal!=='brit') return
+          if (rowIndex===zimunStart)
+            result.push({text:'זימון',heading:true,stable:sectionIndex*2048+801,sectionName:'זימון'})
+          if (meal!=='wedding' && meal!=='brit') {
+            if (sefard && rowIndex>=10) return
+            rule=noteRanges?.length ? 'note' : ''
+          }
+        }
+      }
       const plain = text.replace(/[\u0591-\u05bd\u05bf-\u05c7]/gu,'').trim()
       if (['The Shema','Blessings of the Shema'].includes(name) && publicPrayer && (service==='shacharit' || service==='arvit') &&
           (plain==='יחיד אומר' || /^אל מלך נאמן[:.]?$/.test(plain))) return
