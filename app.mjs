@@ -2315,6 +2315,7 @@ function applyPreferences() {
     if (control.type === 'checkbox') control.checked = preferences[field]
     else control.value = preferences[field]
   }
+  if ($('#spacing-value')) $('#spacing-value').value = Math.round(Number($('#spacing').value) * 100) + '%'
   $('#dayInk').value = preferences.dayInk || '#000000'
   $('#nightInk').value = preferences.nightInk || '#ffffff'
   $('#paper-preset').value = [...$('#paper-preset').options].some(option => option.value === preferences.dayPaper)
@@ -2404,6 +2405,9 @@ $('#disconnect').onclick = () => protect(async () => {
   if (location.hash === '#reminders') await refreshReminders(revision)
 })
 $('#reading-prefs').onclick = () => { settings.close(); readingSettings.showModal() }
+$('#spacing')?.addEventListener('input', event => {
+  $('#spacing-value').value = Math.round(Number(event.target.value) * 100) + '%'
+})
 for (const field of [...readFields,'dayInk','nightInk']) {
   const input = $('#' + field)
   input.onchange = () => protect(async () => {
