@@ -1,6 +1,6 @@
 import {studyRef} from './study-link.mjs'
 import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=16'
-import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=4'
+import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
 import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=7'
@@ -1027,7 +1027,7 @@ async function renderReader(entry, ticket) {
   }
   state.article.dataset.readingMode = state.mode
   renderPage(state, rowOffset(rows, mark))
-  const [mode,savedTabs] = await Promise.all([read(state.modeKey),read(state.tabsKey)])
+  const [mode,savedTabs,prayerTabs] = await Promise.all([read(state.modeKey),read(state.tabsKey),entry.bundled ? read(state.tabsKey+':prayer') : null])
   if (ticket !== revision || reader !== state) return
   if (savedTabs) {
     state.recipe = savedTabs.recipe
@@ -1036,12 +1036,15 @@ async function renderReader(entry, ticket) {
     state.selectedCommentaries = savedTabs.selected || []
     if (savedTabs.overrideSelection) { state.phoneTabs=[];state.overrideSelection=true }
   } else if (mode?.commentaries) state.selectedCommentaries = mode.commentaries
+  state.prayerCommentaryTabs=prayerTabs || []
   const savedTab=mode?.activeTab || (mode?.mode==='combined'?'combined':'source')
   const knownTab=savedTab==='source'
     || (savedTab==='all-commentaries' && state.selectedCommentaries.length > 0)
     || state.selectedCommentaries.some(name=>savedTab==='selected:'+name)
     || [...(state.recipe?.components || []),...state.phoneTabs].some(part=>savedTab==='comment:'+part.id)
     || state.recipes.has(savedTab)
+    || (savedTab==='prayer:combined' && state.prayerCommentaryTabs.length>1)
+    || state.prayerCommentaryTabs.some(item=>savedTab==='prayer:'+item.ref)
     || (savedTab==='combined' && Boolean(state.recipe))
   if (mode && knownTab && !state.viewed) {
     state.mode = mode.mode
@@ -1447,6 +1450,26 @@ async function siddurSources(state, selected, commentaryOnly=false) {
     if (!report.isConnected) return
     report.textContent = matches.size ? '' : 'אין מקורות או פירושים מקושרים למקטע הזה.'
     if (!matches.size) return
+    if (commentaryOnly) {
+      const selected = new Map((state.prayerCommentaryTabs || []).map(item=>[item.ref,item]))
+      for (const item of matches.values()) {
+        const control=node('input','',{type:'checkbox',checked:selected.has(item.ref)})
+        const label=node('label',item.name)
+        label.prepend(control)
+        control.onchange=()=>control.checked
+          ? selected.set(item.ref,{...item,offset:section.rows[0].offset})
+          : selected.delete(item.ref)
+        content.append(label)
+      }
+      content.append(button('שמירה בטאבים',async()=>{
+        state.prayerCommentaryTabs=[...selected.values()]
+        await write(state.tabsKey+':prayer',state.prayerCommentaryTabs)
+        await setReadingMode(state,'source',new Map())
+        toolsDialog.close()
+        if(document.body.classList.contains('reading-fullscreen'))await toggleFullscreen(state)
+      }))
+      return
+    }
     const list = node('ul','',{className:'siddur-source-list'})
     for (const item of matches.values()) {
       const line = node('li','')
@@ -1925,9 +1948,24 @@ function refreshCommentTabs(state) {
   state.tabs.replaceChildren()
   state.article.style.fontFamily = fonts[combinedRecipe(state)?.font] || ''
   applySyncedCommentaryFont(state).catch(() => {})
-  state.tabs.hidden = !state.selectedCommentaries.length && !state.recipe && !state.phoneTabs.length && !state.recipes.size
+  state.tabs.hidden = !state.prayerCommentaryTabs?.length && !state.selectedCommentaries.length && !state.recipe && !state.phoneTabs.length && !state.recipes.size
   if (state.tabs.hidden) { refreshReadingRail(state); return }
   add('מקור','source',() => setReadingMode(state,'source',new Map()))
+  const prayerTabs = state.prayerCommentaryTabs || []
+  const openPrayerTabs = async (items,id) => {
+    const extras = new Map()
+    for (const item of items) {
+      const result=await text(item.ref)
+      const passage=result.rows.map(row=>row.text).join('\n')
+      const index=state.rows.findIndex(row=>row.offset===item.offset)
+      if(index>=0 && passage) extras.set(index,[...(extras.get(index)||[]),[item.name,passage]])
+    }
+    if(!extras.size)throw new Error('לא נמצא טקסט לפירוש.')
+    if(reader===state)await setReadingMode(state,'combined',extras,id)
+  }
+  for(const item of prayerTabs)
+    add(item.name,'prayer:'+item.ref,()=>openPrayerTabs([item],'prayer:'+item.ref))
+  if(prayerTabs.length>1) add('משולב','prayer:combined',()=>openPrayerTabs(prayerTabs,'prayer:combined'))
   for (const name of state.selectedCommentaries) {
     add(name,'selected:'+name,async () => {
       const result=await selectCommentaries(await commentaries(state.refs,state.rows),[name])
@@ -2141,7 +2179,7 @@ async function setReadingMode(state, mode, extras, activeTab = 'source', sourceS
 
 function updateFullscreen(state, active) {
   document.body.classList.toggle('reading-fullscreen',active)
-  state.railShortcuts.hidden=!active
+  state.railShortcuts.hidden=!active || state.railControls.hidden
   setToolLabel(state.railExit,active?'exit':'fullscreen',active?'יציאה ממסך מלא':'מסך מלא')
   positionArrows(state)
   setToolLabel(state.fullscreen,active?'exit':'fullscreen',active?'יציאה ממסך מלא':'מסך מלא')
@@ -2346,6 +2384,8 @@ function readingTools(state) {
   const items = node('div','',{className:'reader-rail-controls',id:'reader-rail-controls'})
   const toggle = iconTool('close','הסתרת כלי קריאה',() => {
     items.hidden = !items.hidden
+    help.hidden=items.hidden
+    state.railShortcuts.hidden=items.hidden || !document.body.classList.contains('reading-fullscreen')
     toggle.setAttribute('aria-expanded',String(!items.hidden))
     setToolLabel(toggle,items.hidden?'tools':'close',items.hidden?'הצגת כלי קריאה':'הסתרת כלי קריאה')
   })
