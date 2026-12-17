@@ -1,5 +1,5 @@
 import {studyRef} from './study-link.mjs'
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=15'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=16'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=3'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -631,7 +631,8 @@ function siddurControls(edition, clock, refresh, prayer, state) {
       await write('preferences',preferences)
       await refresh()
     }),
-    selectOption('אופן התפילה',[[0,'יחיד'],[1,'ציבור']],Number(siddurOptions.publicPrayer),
+    selectOption(prayer==='birkatHamazon'?'זימון':'אופן התפילה',
+      prayer==='birkatHamazon'?[[0,'בלי זימון'],[1,'עם זימון']]:[[0,'יחיד'],[1,'ציבור']],Number(siddurOptions.publicPrayer),
       value=>setSiddurOption('publicPrayer',value==='1',refresh))
   )
   if (prayer==='birkatHamazon') controls.append(selectOption('סוג הסעודה',
