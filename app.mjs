@@ -666,7 +666,7 @@ async function daily(ticket, date, program) {
 
 const siddurOptions = {publicPrayer:false, meal:'regular', purim:0, notes:true, accents:true, headings:true, ...await read('siddur-options')}
 let siddurLocation = await read('siddur-location')
-let prayerExpanded = new Set()
+let prayerExpanded = new Set(['Beit Yaakov'])
 
 function selectOption(label, options, value, update) {
   const field = node('label',label)
@@ -694,7 +694,7 @@ function siddurControls(edition, clock, refresh, prayer, state) {
     selectOption('נוסח',nusach.map(([caption,name])=>[travelNusach.get(name),caption]),edition,async value=>{
       selectedNusach=nusach.find(([,name])=>travelNusach.get(name)===value)[1]
       await write('nusach',selectedNusach)
-      prayerExpanded = new Set()
+      prayerExpanded = new Set(['Beit Yaakov'])
       history.replaceState(null,'',prayer ? prayerHref(prayer,value) : '#siddur')
       if (state) toolsDialog.close()
       await show()
@@ -1095,7 +1095,7 @@ function renderPage(state, target) {
     if (state.entry.bundled && row.heading) {
       const text=node('strong',row.text)
       paragraph.className='siddur-heading'
-      paragraph.hidden=!siddurOptions.headings
+      paragraph.hidden=!siddurOptions.headings && row.toggle!=='Beit Yaakov'
       pendingSiddurBreak=paragraph.hidden
       if (row.toggle) {
         const expanded=prayerExpanded.has(row.toggle)
@@ -1198,7 +1198,7 @@ function renderPage(state, target) {
 
 function jumpTo(state, offset) {
   let target = rowOffset(state.rows, offset)
-  if (state.entry.bundled && !siddurOptions.headings && state.rows[target]?.heading) {
+  if (state.entry.bundled && !siddurOptions.headings && state.rows[target]?.toggle!=='Beit Yaakov' && state.rows[target]?.heading) {
     const next = state.rows.findIndex((row,index) => index > target && !row.heading && (siddurOptions.notes || !row.note))
     if (next !== -1) target = next
   }
