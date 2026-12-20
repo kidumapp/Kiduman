@@ -21,6 +21,7 @@ assert.equal(siddurDay(calendar,purim,true,'shacharit',0,false).needsPurimChoice
 assert.equal(siddurDay(calendar,purim,true,'shacharit',14,false).purimDate,true)
 assert.deepEqual(vilnaReference('Berakhot 2b:1'),{tractate:'berachos',daf:2,amud:'b'})
 assert.deepEqual(vilnaReference('בבא מציעא דף כ״א ע״ב'),{tractate:'bava-metzia',daf:21,amud:'b'})
+assert.deepEqual(vilnaReference('ברכות ב׳ ב'),{tractate:'berachos',daf:2,amud:'b'})
 assert.equal(vilnaReference('Jerusalem Talmud Berakhot 2a'),null)
 assert.equal(rowOffset([{offset:4},{offset:25},{offset:9}],24),2)
 

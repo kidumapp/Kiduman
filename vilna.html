@@ -12,7 +12,7 @@
   <p><a href="./">חזרה לקידומן</a></p>
 </main>
 <script type="module">
-import {vilnaReference} from './vilna-ref.mjs'
+import {vilnaReference} from './vilna-ref.mjs?v=2'
 
 const ref = new URLSearchParams(location.search).get('ref') || ''
 const match = vilnaReference(ref)

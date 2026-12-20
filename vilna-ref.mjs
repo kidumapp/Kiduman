@@ -52,7 +52,7 @@ export function vilnaReference(value) {
     if (!ref.toLowerCase().startsWith(name + ' ')) continue
     const address = ref.slice(name.length).trim()
     const latin = /^(\d{1,3})([ab])?(?=[:.\s–-]|$)/iu.exec(address)
-    const hebrew = /^(?:דף\s+)?([א-ת׳״'"]{1,6})(?:\s+ע[״"׳']?([אב])|([.:]))?(?=\s|$)/u.exec(address)
+    const hebrew = /^(?:דף\s+)?([א-ת׳״'"]{1,6})(?:\s+(?:ע[״"׳']?)?([אב])|([.:]))?(?=[:.\s–-]|$)/u.exec(address)
     if (!latin && !hebrew) continue
     const daf = latin ? Number(latin[1]) : studyNumber(hebrew[1])
     if (!Number.isInteger(daf) || daf < 2 || daf > 176) continue
