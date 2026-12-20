@@ -1,4 +1,4 @@
-import {prayerClock, siddurDay} from './siddur-day.mjs?v=5'
+import {prayerClock, siddurDay} from './siddur-day.mjs?v=6'
 
 export {prayerClock,siddurDay}
 export const prayerNames = {
@@ -12,7 +12,7 @@ const requests = new Map()
 function request(name, type) {
   if (!requests.has(name)) requests.set(name,(async()=>{
     const revision = /^(ashkenaz|sefard|mizrach)\.bin$/.test(name) ? '?v=3'
-      : name.endsWith('-sources.bin') ? '?v=2' : ''
+      : name.endsWith('-sources.bin') || name==='fast-selichot.json' ? '?v=2' : ''
     const response = await fetch(new URL('./siddur-data/'+name+revision,import.meta.url))
     if (!response.ok) throw new Error('נתוני הסידור לא נטענו.')
     if (name.endsWith('.json')) return response.json()
@@ -276,7 +276,26 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     if (value.startsWith('!meal')) return !includes(value.slice(1))
     return day.includes(value)
   })
+  const selichot = publicPrayer && prayer==='shacharit' && day.fastName
+    ? fastSelichot?.orders?.[nusach]?.[day.fastName] : null
+  const inlineWesternSelichot = selichot && nusach!=='mizrach' && day.fastName!=='gedalia'
+  function addSelichot() {
+    if (!selichot) return
+    const title='סליחות ל'+fastTitles[day.fastName]
+    // A dedicated stable range and explicit source order, independent of base row filters.
+    let stable=103*2048+1500
+    result.push({text:title,heading:true,stable:stable++,sectionName:title})
+    for (const [heading,rows] of selichot) {
+      if (heading) result.push({text:heading,heading:true,stable:stable++,sectionName:title})
+      for (const row of rows) {
+        const [rule,text]=typeof row==='string'?['',row]:row
+        result.push({text,stable:stable++,note:rule==='note',sectionName:title})
+      }
+    }
+  }
+  if (selichot && nusach!=='mizrach' && day.fastName==='gedalia') addSelichot()
   for (const [sectionIndex,[name,label,condition,optional,rows]] of edition[service].entries()) {
+    if (inlineWesternSelichot && nusach==='ashkenaz' && name==='Vidui and 13 Middot') continue
     if (kinotSections && prayer==='shacharit' && nusach!=='mizrach' &&
         (nusach==='ashkenaz' ? name==='Ashrei' : name==='Ashrei' && condition==='!rosh')) addKinot()
     if (kinotSections && prayer==='arvit' && nusach==='ashkenaz' && name==='Alenu') addKinot()
@@ -291,24 +310,6 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     let order = 0
     const position = () => sectionIndex * 2048 + order++
     const heading = (text,toggle) => result.push({text,heading:true,stable:position(),toggle,sectionName:name})
-    const addSelichot = () => {
-      const local = nusach==='mizrach'
-      const blocks = fastSelichot?.[local ? 'mizrach' : 'ashkenaz'][day.fastName]
-      if (!publicPrayer || service!=='shacharit' || !blocks) return
-      const previous = order
-      order = 1500
-      heading('סליחות ל'+fastTitles[day.fastName])
-      if (local) append(blocks)
-      else {
-        const [elMelech,veyavor,midot] = fastSelichot.refrain
-        blocks.forEach(([title,body])=>{
-          heading(title)
-          append(body)
-          if (!['איך נפתח פה','כסא כונן','תורה הקדושה'].includes(title)) append([elMelech,veyavor,midot])
-        })
-      }
-      order = previous
-    }
     const morning = prayer==='shacharit' && morningParagraphs[nusach]?.section===name ? morningParagraphs[nusach] : null
     const append = (body, includePublic=publicPrayer, start=0, torahRows=false) => body.forEach((row,index)=>{
       const stable=position()
@@ -525,11 +526,17 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       continue
     }
     if (reading && service==='mincha' && name==='Ashrei') { append(rows.slice(0,1)); continue }
-    if (service==='shacharit' && name==='Vidui' && nusach==='mizrach' && day.fastName) {
+    if (selichot && name==='Vidui' && nusach==='mizrach') {
       append(rows.slice(0,10))
       addSelichot()
-      order++
-      append(rows.slice(11),publicPrayer,11)
+      const kaddish=day.includes('longTachanun')?33:12
+      order=1+kaddish
+      append(rows.slice(kaddish,kaddish+1),true,kaddish)
+      continue
+    }
+    if (inlineWesternSelichot && nusach==='sefard' && name==='Tachanun') {
+      order=11
+      append(rows.slice(10),publicPrayer,10)
       continue
     }
     const amidah=amidahNames.includes(name)
@@ -563,7 +570,7 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
         } else append(body,true)
       }
     }
-    if (amidah && nusach!=='mizrach') addSelichot()
+    if (amidah && inlineWesternSelichot) addSelichot()
     if (kinotSections && amidah && (nusach==='mizrach' || nusach==='sefard' && prayer==='arvit')) addKinot()
 
   }
@@ -609,6 +616,6 @@ export async function bundledPrayer(nusach, prayer, day, options) {
     } else if (links[key]) [row.linkedSources,row.accents]=links[key]
   }))
   return {rows, version:journey?.version || edition.source.versionTitle,license:journey?.license || edition.source.license,
-    torahSource:torah?.source,selichotSources:fastSelichot?.sourceUrls, seasonalSources:kinot?.sources ?? hoshanot?.sources,sourceRef:journey?.ref || edition.source.title,
+    torahSource:torah?.source,selichotSources:prayer==='shacharit' && options.publicPrayer && day.fastName ? [fastSelichot.orderSources[nusach][day.fastName]] : null, seasonalSources:kinot?.sources ?? hoshanot?.sources,sourceRef:journey?.ref || edition.source.title,
     hasAccents:rows.some(row=>row.accents?.length || /[\u0591-\u05af]/u.test(row.text))}
 }

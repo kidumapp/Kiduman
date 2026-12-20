@@ -1,5 +1,5 @@
 import {studyRef} from './study-link.mjs'
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=16'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=17'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -1015,9 +1015,8 @@ async function renderReader(entry, ticket) {
       attribution.append(' · ',link(credit,source),' · ',link('CC BY-SA 4.0',license))
     }
     if (entry.selichotSources) {
-      attribution.append(' · ',link('מקורות הסליחות באשכנז',entry.selichotSources[0]),
-        ' · ',link('מקורות הסליחות בעדות המזרח',entry.selichotSources[1]),
-        ' · ',link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'))
+      for (const source of entry.selichotSources) attribution.append(' · ',link('מקור סדר הסליחות',source))
+      attribution.append(' · ',link('CC BY-SA 4.0','https://creativecommons.org/licenses/by-sa/4.0/'))
     }
     if (entry.seasonalSources) {
       for (const [label,url] of entry.seasonalSources) attribution.append(' · ',link(label,url))

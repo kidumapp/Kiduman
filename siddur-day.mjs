@@ -45,7 +45,7 @@ export function siddurDay(table, day, israel, prayer, purimDay, motzaei) {
     const order = {1:[0,1,2,3,4,6],2:[0,1,2,4,6,5],4:[0,1,6,2,4,5],6:[6,0,2,1,4,5]}
     return order[firstSukkotWeekday]?.[sukkotDate-15] ?? -1
   }
-  const fastName = values.fast && !values.tishaBav
+  const fastName = values.fast && !values.tishaBav && !bit(flags,16)
     ? ({Tishri:'gedalia', Tevet:'tevet', Tamuz:'tamuz', Adar:'esther', 'Adar II':'esther'})[parts().month] ?? ''
     : ''
   const torahSupplication = (values.weekday2 || values.weekday5) && values.tachanun && !values.tishaBav
