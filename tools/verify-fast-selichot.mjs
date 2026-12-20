@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {webcrypto} from 'node:crypto'
 import {bundledPrayer, loadSiddurCalendar, siddurDay} from '../bundled-siddur.mjs'
+import {rowOffset} from '../study-link.mjs'
+import {vilnaReference} from '../vilna-ref.mjs'
 
 // Exercise the production loader and actual calendar/edition assets, not a synthetic prayer.
 globalThis.crypto ??= webcrypto
@@ -12,6 +14,16 @@ globalThis.fetch = async input => {
 }
 const calendar = await loadSiddurCalendar()
 const source = JSON.parse(await readFile(new URL('../siddur-data/fast-selichot.json',import.meta.url)))
+const tevet = Date.parse('2026-12-20')/864e5
+const purim = Date.parse('2027-03-23')/864e5
+assert.equal(siddurDay(calendar,tevet,true,'shacharit',14,false).purimDate,false)
+assert.equal(siddurDay(calendar,purim,true,'shacharit',0,false).needsPurimChoice,true)
+assert.equal(siddurDay(calendar,purim,true,'shacharit',14,false).purimDate,true)
+assert.deepEqual(vilnaReference('Berakhot 2b:1'),{tractate:'berachos',daf:2,amud:'b'})
+assert.deepEqual(vilnaReference('בבא מציעא דף כ״א ע״ב'),{tractate:'bava-metzia',daf:21,amud:'b'})
+assert.equal(vilnaReference('Jerusalem Talmud Berakhot 2a'),null)
+assert.equal(rowOffset([{offset:4},{offset:25},{offset:9}],24),2)
+
 // Source comparison: do not split the word תחנתי or truncate the end of the verse.
 const firstTevet = source.orders.sefard.tevet[1][1].filter(row => typeof row === 'string').join('\n')
 assert.ok(firstTevet.includes('שְׁמַע תְּחִנָּתִי חִישׁ נָא יְשׁוּעָתִי\nאַל תַּעְלֵם אָזְנְךָ לְרַוְחָתִי לְשַׁוְעָתִי'))
@@ -54,6 +66,9 @@ for (const [key,epoch] of selected) {
           assert.deepEqual(actual.map(r=>({text:r.text,...(r.heading?{heading:true}:{}),...(r.note?{note:true}:{})})),expected,key+' '+rite)
           assert.deepEqual(actual.map(r=>r.stable),expected.map((_,i)=>first+i))
           const index=rows.indexOf(actual[0])
+          const readerRows=rows.map(row=>({offset:row.stable+1}))
+          assert.equal(rowOffset(readerRows,actual[0].stable+1),index,key+' contents navigation')
+
           assert.deepEqual(rows.slice(index,index+expected.length),actual)
           if (fast==='gedalia' && rite!=='mizrach') assert.equal(index,0)
           else assert.ok(rows.slice(0,index).some(r=>['Amidah','Amida'].includes(r.sectionName)))

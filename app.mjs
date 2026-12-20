@@ -1,11 +1,12 @@
-import {studyRef} from './study-link.mjs'
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=19'
+import {vilnaReference} from './vilna-ref.mjs'
+import {rowOffset, studyRef} from './study-link.mjs?v=2'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=20'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
 import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=7'
 
-import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=7'
+import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=8'
 
 import {commentaries, onkelos, passageRefs, selectCommentaries, syncedComposition, torahReferences} from './reader-content.mjs?v=7'
 
@@ -17,6 +18,10 @@ const preferences = {...defaults, ...await read('preferences').catch(() => null)
 preferences.theme = {light:'blue_cream', dark:'blue_night'}[preferences.theme] || preferences.theme
 const readingSettings = $('#reading-settings')
 const toolsDialog = $('#reader-tool-dialog')
+for (const item of document.querySelectorAll('a[href="#siddur"]')) {
+  item.classList.add('siddur-entry')
+  item.prepend(readerIcon('source'))
+}
 const zone = () => preferences.region === 'Israel' ? 'Asia/Jerusalem' : Intl.DateTimeFormat().resolvedOptions().timeZone
 const books = [
   ['בראשית', 'Genesis 1', 'תורה'], ['שמות', 'Exodus 1', 'תורה'], ['ויקרא', 'Leviticus 1', 'תורה'],
@@ -306,6 +311,7 @@ const readerHeaderPosition=selectOption('מיקום הכותרות',[['top','ל�
 readingSettings.querySelector('#reading-settings-title').after(readerHeaderPosition)
 for (const swatch of readingSettings.querySelectorAll('[data-reader-paper]')) swatch.onclick=()=>protect(async()=>{
   preferences.readingTheme=swatch.dataset.readerPaper
+  if (swatch.dataset.paperColor) preferences.dayPaper=swatch.dataset.paperColor
   if (preferences.readingTheme==='night') preferences.nightPaper='#000000'
   await saveDesign('readingTheme')
 })
@@ -688,7 +694,7 @@ async function setSiddurOption(key,value,apply) {
   await apply()
 }
 
-function siddurControls(edition, clock, refresh, prayer, state) {
+function siddurControls(edition, clock, refresh, prayer, state, purimDate) {
   const controls = node('div','',{className:'controls inline'})
   controls.append(
     selectOption('נוסח',nusach.map(([caption,name])=>[travelNusach.get(name),caption]),edition,async value=>{
@@ -711,7 +717,7 @@ function siddurControls(edition, clock, refresh, prayer, state) {
   if (prayer==='birkatHamazon') controls.append(selectOption('סוג הסעודה',
     [['regular','רגילה'],['wedding','שבע ברכות'],['brit','ברית מילה']],siddurOptions.meal,
     value=>setSiddurOption('meal',value,refresh)))
-  if (!prayer || state?.entry.prayerDay.needsPurimChoice || siddurOptions.purim) controls.append(selectOption('קריאת המגילה',
+  if (purimDate) controls.append(selectOption('קריאת המגילה',
     [[0,'לפי בחירה בפורים'],[14,'י״ד באדר'],[15,'ט״ו באדר']],siddurOptions.purim,
     value=>setSiddurOption('purim',Number(value),refresh)))
   if (!prayer) {
@@ -737,9 +743,10 @@ async function siddur(ticket, nusachKey) {
   if (ticket!==revision) return
   const day = siddurDay(table,clock.day,preferences.region==='Israel','shacharit',siddurOptions.purim,clock.motzaei)
   heading('סידור')
+  $('#view-title').prepend(readerIcon('source'))
   const label = new Intl.DateTimeFormat('he-IL-u-ca-hebrew',{dateStyle:'full',timeZone:'UTC'})
   view.append(node('p',label.format(new Date(clock.day*86400000)),{className:'meta'}),
-    siddurControls(edition,clock,show))
+    siddurControls(edition,clock,show,undefined,undefined,day.purimDate))
   const prayers = Object.keys(prayerNames).slice(4)
   if (day.closed) view.append(node('p','הסידור מיועד לתפילות חול. כעת שבת או יום טוב.',{className:'meta'}))
   else {
@@ -869,17 +876,6 @@ function entryId(entry) {
   return JSON.stringify(key)
 }
 
-function rowOffset(rows, offset) {
-  let lo = 0
-  let hi = rows.length - 1
-  while (lo < hi) {
-    const middle = Math.ceil((lo + hi) / 2)
-    if (rows[middle].offset <= offset) lo = middle
-    else hi = middle - 1
-  }
-  return lo
-}
-
 function anchorOffset(raw, record) {
   if (!record) return null
   if (!record.anchor) return record.offset < raw.length ? record.offset : null
@@ -997,6 +993,7 @@ async function renderReader(entry, ticket) {
   state.tabs.setAttribute('role','group')
   state.tabs.setAttribute('aria-label','מקור ופירושים')
   state.region = node('div','',{className:'reader-region'})
+  state.region.dataset.toolsSide = preferences.toolsSide
   state.region.append(state.rail,readerPanel)
   view.replaceChildren(state.toolbar)
   if (entry.type==='daily') view.append(node('h1',entry.title,{className:'daily-reader-title'}))
@@ -1202,7 +1199,13 @@ function jumpTo(state, offset) {
     if (next !== -1) target = next
   }
   renderPage(state, target)
-  state.article.children[target % 80]?.scrollIntoView({block:'start'})
+  const paragraph = state.article.children[target % 80]
+  if (!paragraph) return
+  const toolbar = state.toolbar
+  if (!toolbar.classList.contains('toolbar-bottom') && toolbar.offsetHeight) {
+    paragraph.style.scrollMarginBlockStart = `calc(${toolbar.offsetHeight + 8}px + env(safe-area-inset-top,0px))`
+  }
+  paragraph.scrollIntoView({block:'start'})
 }
 
 async function pin(state, offset, remember = true) {
@@ -2329,7 +2332,7 @@ function readerControls(state) {
     const redraw = ()=>{jumpTo(state,currentOffset(state));refreshReadingRail(state)}
     controls.unshift(
       iconTool('prayer','הגדרות תפילה',()=>readerDialog('הגדרות תפילה')
-        .append(siddurControls(state.entry.edition,{},()=>reloadPrayer(state),state.entry.prayer,state))),
+        .append(siddurControls(state.entry.edition,{},()=>reloadPrayer(state),state.entry.prayer,state,state.entry.prayerDay.purimDate))),
       iconTool('headings',siddurOptions.headings?'הסתרת כותרות':'הצגת כותרות',
         ()=>setSiddurOption('headings',!siddurOptions.headings,redraw)),
       iconTool('passage','מקורות ופירושים בסידור',()=>siddurSources(state)),
@@ -2344,14 +2347,13 @@ function readerControls(state) {
     iconTool('notes','מקורות ופירושים בסידור',()=>siddurSources(state)),
     iconTool('type',state.siddurAccents?'הסתרת טעמי המקור':'טעמי המקרא בציטוטים',()=>toggleSiddurAccents(state)))
   if (state.entry.type==='daily') controls.push(iconTool('previous','הצג סוף הלימוד הקודם',()=>showPreviousStudy(state)))
-  if (state.entry.type==='daily' && /^daf yomi$/i.test(state.entry.program)) {
-    const ref = state.entry.sourceRefs?.[0] || state.entry.ref
-    if (ref) controls.push(iconTool('source','צורת הדף',()=>{
-      const url = new URL('./vilna.html',location.href)
-      url.searchParams.set('ref',ref)
-      window.open(url,'_blank','noopener')
-    }))
-  }
+  const ref = (state.entry.type === 'daily' || state.entry.type === 'library')
+    ? state.refs.find(vilnaReference) : null
+  if (ref) controls.push(iconTool('source','צורת הדף',()=>{
+    const url = new URL('./vilna.html',location.href)
+    url.searchParams.set('ref',ref)
+    window.open(url,'_blank','noopener')
+  }))
   if (torahReferences(state.refs)) controls.push(iconTool('source','שניים מקרא ואחד תרגום',async()=>{
     if (state.mode==='shnayim') { await setReadingMode(state,'source',new Map()); return }
     const translation=await onkelos(state.refs,state.rows)
@@ -2442,8 +2444,12 @@ function applyPreferences() {
   if ($('#spacing-value')) $('#spacing-value').value = Math.round(Number($('#spacing').value) * 100) + '%'
   $('#dayInk').value = preferences.dayInk || '#000000'
   $('#nightInk').value = preferences.nightInk || '#ffffff'
-  $('#paper-preset').value = [...$('#paper-preset').options].some(option => option.value === preferences.dayPaper)
-    ? preferences.dayPaper : ''
+  for (const swatch of readingSettings.querySelectorAll('[data-reader-paper]')) {
+    const pressed = preferences.readingTheme === swatch.dataset.readerPaper &&
+      (swatch.dataset.paperColor ?? '#000000') ===
+        (preferences.readingTheme === 'night' ? preferences.nightPaper : preferences.dayPaper)
+    swatch.setAttribute('aria-pressed',String(pressed))
+  }
   $('#arrow-layout-field').hidden = preferences.arrows !== 'edge'
   $('#today').textContent = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {day:'numeric', month:'long', year:'numeric', timeZone:zone()}).format()
 }
@@ -2455,7 +2461,8 @@ async function saveDesign(property) {
   if (!reader) return
   if (['addressStyle','vocalization'].includes(property)) jumpTo(reader,offset)
   if (['arrows','arrowLayout'].includes(property)) renderArrows(reader)
-  if (property==='width') positionArrows(reader)
+  if (property==='toolsSide') reader.region.dataset.toolsSide = preferences.toolsSide
+  if (property==='width' || property==='toolsSide') positionArrows(reader)
   refreshReadingRail(reader)
 }
 
@@ -2540,12 +2547,6 @@ for (const field of [...readFields,'dayInk','nightInk']) {
     await saveDesign(field)
   })
 }
-$('#paper-preset').onchange = () => protect(async () => {
-  if (!$('#paper-preset').value) return
-  preferences.dayPaper = $('#paper-preset').value
-  preferences.readingTheme = 'day'
-  await saveDesign('dayPaper')
-})
 $('#automatic-ink').onclick = () => protect(async () => {
   preferences.dayInk = ''
   preferences.nightInk = ''

@@ -1,7 +1,7 @@
 const books='בראשית שמות ויקרא במדבר דברים יהושע שופטים ישעיהו ירמיהו יחזקאל הושע יואל עמוס עובדיה יונה מיכה נחום חבקוק צפניה חגי זכריה מלאכי תהילים תהלים משלי איוב רות איכה קהלת אסתר דניאל עזרא נחמיה'.split(' ')
 books.push('שיר השירים',...['שמואל','מלכים','דברי הימים'].flatMap(b=>[b+' א',b+' ב']))
 const letters='אבגדהוזחטיכלמנסעפצקרשת'
-function number(token) {
+export function studyNumber(token) {
   if (/^[1-9]\d{0,2}$/.test(token)) return Number(token)
   const plain=token.replace(/['"׳״]/g,'')
   if (!plain || !/^[א-ת]{1,3}$/.test(plain)) return
@@ -18,7 +18,22 @@ export function studyRef(value) {
     .replace(/[_–—,:.\s-]+/g,' ').trim()
   const match=clean.match(new RegExp('(?:^| )('+books.join('|')+')[׳\x27]? (?:פרק )?(\\S+)(?: (?:פסוק )?(\\S+))?$'))
   if (!match) return
-  const [,book,c,v]=match, chapter=number(c), verse=v&&number(v)
+  const [,book,c,v]=match, chapter=studyNumber(c), verse=v&&studyNumber(v)
   if (!chapter || chapter>150 || v && (!verse || verse>176)) return
   return book+' '+chapter+(verse?':'+verse:'')
+}
+
+
+// Stable Siddur offsets follow source sections and can be out of reading order.
+export function rowOffset(rows, offset) {
+  let index = 0
+  let closest = -Infinity
+  for (let at = 0; at < rows.length; at++) {
+    const candidate = rows[at].offset
+    if (candidate <= offset && candidate >= closest) {
+      closest = candidate
+      index = at
+    }
+  }
+  return index
 }

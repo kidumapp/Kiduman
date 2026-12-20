@@ -1,4 +1,4 @@
-import {prayerClock, siddurDay} from './siddur-day.mjs?v=6'
+import {prayerClock, siddurDay} from './siddur-day.mjs?v=7'
 
 export {prayerClock,siddurDay}
 export const prayerNames = {

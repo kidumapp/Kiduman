@@ -13,6 +13,7 @@ export function siddurDay(table, day, israel, prayer, purimDay, motzaei) {
   if (day < first || day >= end) throw new Error('תאריך הסידור מחוץ לטווח הנתמך.')
   const flags = table.getUint32(8 + (day - first) * 8 + (israel ? 0 : 4))
   const values = Object.fromEntries(conditions.map((name,index)=>[name,bit(flags,index)]))
+  const purimDate = bit(flags,18) || bit(flags,19)
   const purim = purimDay === 14 && bit(flags,18) || purimDay === 15 && bit(flags,19)
   const omer = prayer === 'arvit' ? flags >>> 20 & 63 : 0
   const chanukahDay = flags >>> 26 & 15
@@ -65,7 +66,7 @@ export function siddurDay(table, day, israel, prayer, purimDay, motzaei) {
     return (israel ? 'sukkotIsrael' : nusach === 'mizrach' ? 'sukkotMizrach' : 'sukkotAshkenaz') + date
   }
   return {torahReading,sukkotDate,hoshanotIndex,israel,fastName,torahSupplication,closed:bit(flags,16), musaf:values.rosh || values.chol,
-    needsPurimChoice:!purimDay && (bit(flags,18) || bit(flags,19)),
+    purimDate, needsPurimChoice:!purimDay && purimDate,
     includes: condition => condition.split('&').every(part=>part.startsWith('!') ? !values[part.slice(1)] : Boolean(values[part]))}
 }
 

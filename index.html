@@ -27,8 +27,8 @@
   </script>
   <link rel="icon" href="./kiduman.png" type="image/png">
   <link rel="apple-touch-icon" href="./kiduman.png">
-  <link rel="stylesheet" href="./styles.css?v=22">
-  <script type="module" src="./app.mjs?v=46"></script>
+  <link rel="stylesheet" href="./styles.css?v=23">
+  <script type="module" src="./app.mjs?v=47"></script>
 </head>
 <body>
   <a class="skip" href="#main">דילוג לתוכן</a>
@@ -115,8 +115,11 @@
     <fieldset>
       <legend>מראה הקריאה</legend>
       <div class="reader-paper-swatches" role="group" aria-label="רקע הקריאה">
-        <button type="button" data-reader-paper="day" aria-label="רקע יום" title="רקע יום"></button>
-        <button type="button" data-reader-paper="night" aria-label="רקע לילה" title="רקע לילה"></button>
+        <button type="button" data-reader-paper="day" data-paper-color="#fff7e6" aria-label="שמנת" title="שמנת" aria-pressed="false"></button>
+        <button type="button" data-reader-paper="day" data-paper-color="#f2e2c4" aria-label="קלף" title="קלף" aria-pressed="false"></button>
+        <button type="button" data-reader-paper="day" data-paper-color="#d7c4a3" aria-label="ספיה כהה" title="ספיה כהה" aria-pressed="false"></button>
+        <button type="button" data-reader-paper="day" data-paper-color="#ffffff" aria-label="לבן" title="לבן" aria-pressed="false"></button>
+        <button type="button" data-reader-paper="night" aria-label="לילה" title="לילה" aria-pressed="false"></button>
       </div>
       <label>רקע <select id="readingTheme"><option value="auto">לפי המכשיר</option><option value="day">יום</option><option value="night">■ לילה</option><option value="app">לפי ערכת הנושא של האתר</option></select></label>
       <label>גודל טקסט <input id="font" type="range" min="14" max="38" step="1"></label>
@@ -129,7 +132,6 @@
     </fieldset>
     <fieldset>
       <legend>צבעי קריאה</legend>
-      <label>רקע יום נפוץ <select id="paper-preset"><option value="">מותאם</option><option value="#fff7e6">שמנת</option><option value="#f2e2c4">קלף</option><option value="#d7c4a3">ספיה כהה</option><option value="#ffffff">לבן</option></select></label>
       <div class="color-row">
         <label>רקע בהיר <input type="color" id="dayPaper"></label><label>טקסט יום <input type="color" id="dayInk"></label>
         <label>רקע לילה <input type="color" id="nightPaper"></label><label>טקסט לילה <input type="color" id="nightInk"></label>
@@ -140,6 +142,7 @@
       <legend>כלי קריאה</legend>
       <label class="check"><input id="speechIgnoreNiqqud" type="checkbox">התעלם מניקוד וטעמים בהקראה</label>
       <label>מהירות הקראה <input id="speechRate" type="range" min="0.6" max="2" step="0.1"></label>
+      <label>צד כלי הקריאה <select id="toolsSide"><option value="right">ימין</option><option value="left">שמאל</option></select></label>
       <label>חצי גלילה <select id="arrows"><option value="toolbar">בכלי הקריאה</option><option value="edge">בצדי הטקסט</option></select></label>
       <label id="arrow-layout-field">פריסת חצים <select id="arrowLayout"><option value="split">ימין למעלה, שמאל למטה</option><option value="reverse">ימין למטה, שמאל למעלה</option><option value="right">שני החצים בצד ימין</option><option value="left">שני החצים בצד שמאל</option><option value="both">למעלה ולמטה בשני הצדדים</option></select></label>
       <label class="check"><input id="autoPosition" type="checkbox">שמירת מיקום אוטומטית בגלילה</label>
