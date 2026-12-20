@@ -12,6 +12,9 @@ globalThis.fetch = async input => {
 }
 const calendar = await loadSiddurCalendar()
 const source = JSON.parse(await readFile(new URL('../siddur-data/fast-selichot.json',import.meta.url)))
+// Source comparison: do not split the word תחנתי or truncate the end of the verse.
+const firstTevet = source.orders.sefard.tevet[1][1].filter(row => typeof row === 'string').join('\n')
+assert.ok(firstTevet.includes('שְׁמַע תְּחִנָּתִי חִישׁ נָא יְשׁוּעָתִי\nאַל תַּעְלֵם אָזְנְךָ לְרַוְחָתִי לְשַׁוְעָתִי'))
 const titles = {gedalia:'צום גדליה',tevet:'עשרה בטבת',esther:'תענית אסתר',tamuz:'שבעה עשר בתמוז'}
 const counts = {ashkenaz:{gedalia:262,tevet:125,esther:133,tamuz:118},
   sefard:{gedalia:262,tevet:122,esther:130,tamuz:115},mizrach:{gedalia:37,tevet:45,esther:46,tamuz:46}}

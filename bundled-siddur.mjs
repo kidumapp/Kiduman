@@ -12,7 +12,7 @@ const requests = new Map()
 function request(name, type) {
   if (!requests.has(name)) requests.set(name,(async()=>{
     const revision = /^(ashkenaz|sefard|mizrach)\.bin$/.test(name) ? '?v=3'
-      : name.endsWith('-sources.bin') || name==='fast-selichot.json' ? '?v=2' : ''
+      : name==='fast-selichot.json' ? '?v=3' : name.endsWith('-sources.bin') ? '?v=2' : ''
     const response = await fetch(new URL('./siddur-data/'+name+revision,import.meta.url))
     if (!response.ok) throw new Error('נתוני הסידור לא נטענו.')
     if (name.endsWith('.json')) return response.json()
