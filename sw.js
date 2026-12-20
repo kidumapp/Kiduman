@@ -1,10 +1,10 @@
 const prefix = 'kiduman-web:'
-const version = prefix + 'shell-v47'
+const version = prefix + 'shell-v48'
 const shell = ['./', './index.html', './about.html', './siddur.html', './daily-study.html', './library.html', './reading-sync.html', './last-study.html', './styles.css?v=12', './styles.css?v=22', './tefilat-haderech.html', './siddur-sefard.html', './daf-yomi.html', './mishnah-yomit.html', './app.mjs?v=44', './reader-ui.mjs?v=7', './kiduman.png', './data.mjs?v=5', './sync.mjs?v=7', './reader-content.mjs?v=7', './NotoSerifHebrew.woff2', './NotoSansHebrew.woff2', './DavidLibre-Regular.ttf', './ShlomoSemiStam.ttf', './travel-prayer.json', './reader-icons.mjs?v=5', './siddur-sources.mjs?v=5',
   './siddur-data/ashkenaz-sources.bin?v=2', './siddur-data/ashkenaz.bin?v=3', './siddur-data/calendar.bin', './siddur-data/mizrach-sources.bin?v=2', './siddur-data/mizrach.bin?v=3', './siddur-data/sefard-sources.bin?v=2', './siddur-data/sefard.bin?v=3', './siddur-data/travel.json', './siddur-data/torah-readings.json', './siddur-data/fast-selichot.json?v=2', './siddur-data/siddur-kinot.json', './siddur-data/siddur-hoshanot.json', './siddur-day.mjs?v=6', './bundled-siddur.mjs?v=17', './study-link.mjs']
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(version).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()))
+  event.waitUntil(caches.open(version).then(cache => cache.addAll(shell.map(path => new Request(new URL(path, self.registration.scope), {cache: 'reload'})))).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', event => {
@@ -18,7 +18,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) return
   const path = url.href.slice(self.registration.scope.length)
   if (event.request.mode !== 'navigate' && !shell.includes('./' + path)) return
-  event.respondWith(fetch(event.request).catch(async () => {
+  event.respondWith(fetch(event.request, {cache: 'no-cache'}).catch(async () => {
     const response = await caches.match(event.request) || (event.request.mode === 'navigate' && await caches.match('./index.html'))
     return response || Response.error()
   }))
