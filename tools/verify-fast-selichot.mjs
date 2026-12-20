@@ -67,6 +67,26 @@ for (const [key,epoch] of selected) {
           }
           if (rite==='mizrach') assert.match(liturgy,/שמע ישראל .* אחד\s*$/)
         } else assert.equal(actual.length,0,key+' '+rite+' '+prayer)
+        if (prayer==='mincha') {
+          const titles=rows.map(r=>r.heading?r.text:'')
+          const before=titles.indexOf('ברכה לפני ההפטרה'), after=titles.indexOf('ברכות לאחר ההפטרה')
+          const returning=titles.indexOf('החזרת ספר תורה'), hagbah=titles.indexOf('הגבהה וגלילה')
+          if (publicPrayer && rite!=='mizrach') {
+            assert.ok(hagbah>=0 && hagbah<before && before<after && after<returning,key+' '+rite)
+            const data=JSON.parse(await readFile(new URL('../siddur-data/torah-readings.json',import.meta.url)))
+            assert.equal(rows[before+1].text,data.fastHaftarahBlessings[0])
+            assert.deepEqual(rows.slice(after+1,after+4).map(r=>r.text),data.fastHaftarahBlessings.slice(1))
+          } else assert.equal(before,-1)
+          if (publicPrayer) assert.ok(returning>=0 && titles.indexOf('חצי קדיש',returning)>returning)
+          else assert.equal(returning,-1)
+          if (rite==='sefard') {
+            const avinu=titles.findIndex(t=>t==='אבינו מלכנו'), shomer=titles.indexOf('שומר ישראל')
+            const aleinu=titles.indexOf('עלינו לשבח')
+            assert.ok(avinu>=0 && avinu<aleinu,key+' אבינו מלכנו: '+titles.filter(Boolean))
+            if (day.includes('tachanun')) assert.ok(avinu<shomer && shomer<aleinu)
+            else assert.equal(shomer,-1)
+          }
+        }
         assert.equal(new Set(rows.map(r=>r.stable)).size,rows.length,key+' stable anchors '+rite+' '+prayer)
         cases++
       }

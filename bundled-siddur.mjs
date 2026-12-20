@@ -12,7 +12,7 @@ const requests = new Map()
 function request(name, type) {
   if (!requests.has(name)) requests.set(name,(async()=>{
     const revision = /^(ashkenaz|sefard|mizrach)\.bin$/.test(name) ? '?v=3'
-      : name==='fast-selichot.json' ? '?v=3' : name.endsWith('-sources.bin') ? '?v=2' : ''
+      : name==='torah-readings.json' ? '?v=2' : name==='fast-selichot.json' ? '?v=3' : name.endsWith('-sources.bin') ? '?v=2' : ''
     const response = await fetch(new URL('./siddur-data/'+name+revision,import.meta.url))
     if (!response.ok) throw new Error('נתוני הסידור לא נטענו.')
     if (name.endsWith('.json')) return response.json()
@@ -105,9 +105,9 @@ function appendTorahService(edition, nusach, day, key, data, mincha, heading, ap
     else if (sefard) append(edition.mincha[0][4].slice(23),true)
     else part(19,21)
   }
-  const reading = (ref, aliyot=false) => {
+  const reading = (ref, aliyot=false, showTitle=true) => {
     const [title,note,secondScroll,groups] = data.readings[ref]
-    if (!aliyot) heading(title)
+    if (!aliyot && showTitle) heading(title)
     if (note) append([['note',note]],true)
     groups.forEach((group,index)=>{
       if (secondScroll && (index===0 || index===secondScroll)) heading(index===0?'ספר ראשון':'ספר שני')
@@ -130,17 +130,31 @@ function appendTorahService(edition, nusach, day, key, data, mincha, heading, ap
   part(...torahBlessingRows[nusach])
   reading(key,true)
   if (key==='tisha') { kaddish(); reading('haftarahTisha') }
-  else if (mincha && (ashkenaz || sefard)) reading('haftarahFast')
+  else if (mincha && (ashkenaz || sefard)) {
+    heading('הגבהה וגלילה')
+    part(ashkenaz?33:31,ashkenaz?36:34)
+    heading(data.readings.haftarahFast[0])
+    heading('ברכה לפני ההפטרה')
+    append(data.fastHaftarahBlessings.slice(0,1),true)
+    reading('haftarahFast',false,false)
+    heading('ברכות לאחר ההפטרה')
+    append(data.fastHaftarahBlessings.slice(1),true)
+  }
   else if (!mincha) kaddish()
-  if (ashkenaz) { part(33,36); part(42,weekday.length) }
+  if (mincha) heading('החזרת ספר תורה')
+  if (ashkenaz) { if (!mincha) part(33,36); part(42,weekday.length) }
   if (sefard) {
-    part(31,34)
+    if (!mincha) part(31,34)
     if (!key.startsWith('rosh')) {
       const returning = morning.find(([name])=>name==='Returning Sefer Torah')
       if (returning) append(returning[4].slice(4,11),true)
     }
   }
-  if (mincha) kaddish()
+  if (mincha) {
+    if (!ashkenaz && !sefard) append(data.fastReturnMizrach,true)
+    heading('חצי קדיש')
+    kaddish()
+  }
   if (key==='purim') append([['note','לאחר הקריאה וחצי קדיש קוראים את המגילה.']],true)
 }
 
@@ -294,7 +308,9 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
     }
   }
   if (selichot && nusach!=='mizrach' && day.fastName==='gedalia') addSelichot()
+  let finishSefardTachanun = null
   for (const [sectionIndex,[name,label,condition,optional,rows]] of edition[service].entries()) {
+    if (service==='mincha' && nusach==='sefard' && name.startsWith('Avinu Malk') && day.includes('tishaBav')) continue
     if (inlineWesternSelichot && nusach==='ashkenaz' && name==='Vidui and 13 Middot') continue
     if (kinotSections && prayer==='shacharit' && nusach!=='mizrach' &&
         (nusach==='ashkenaz' ? name==='Ashrei' : name==='Ashrei' && condition==='!rosh')) addKinot()
@@ -539,6 +555,19 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       append(rows.slice(10),publicPrayer,10)
       continue
     }
+    if (service==='mincha' && nusach==='sefard' && name==='Tachanun') {
+      if (includes('tachanun')) part(0,12,'וידוי ונפילת אפיים')
+      const finish = () => {
+        if (includes('tachanun')) part(12,17,'שומר ישראל')
+        if (publicPrayer) part(17,24,'קדיש תתקבל')
+        part(24,27,'עלינו לשבח')
+        if (publicPrayer) part(27,32,'קדיש יתום')
+        append(rows.slice(32),publicPrayer,32)
+      }
+      if (includes('avinu') && !day.includes('tishaBav')) finishSefardTachanun = finish
+      else finish()
+      continue
+    }
     const amidah=amidahNames.includes(name)
     if (name==='Torah Reading' && condition==='regularTorah') {
       const [start] = torahBlessingRows[nusach]
@@ -548,6 +577,10 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
       continue
     }
     append(rows,publicPrayer && (!amidah || service==='arvit'))
+    if (finishSefardTachanun && name.startsWith('Avinu Malk')) {
+      finishSefardTachanun()
+      finishSefardTachanun = null
+    }
     if (amidah && publicPrayer && service!=='arvit' && rows.some(row=>Array.isArray(row)&&publicRow(row[0]))) {
       const key='repetition:'+name
       const repeat=expanded.has(key)
