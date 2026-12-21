@@ -343,6 +343,11 @@ function readerHeader(state) {
     state.fullscreenDate=button(hebrew+' · '+civil.split(' · ')[0],()=>openStudyDate(state),'reader-fullscreen-date')
     state.fullscreenDate.setAttribute('aria-label','בחירת תאריך לימוד · '+hebrew+' · '+civil)
   } else header.append(node('h1',entry.title,{className:'reader-title'}))
+  if (state.vilnaRef) {
+    const scan = link('צורת הדף', vilnaLink(state.vilnaRef))
+    scan.className = 'reader-vilna'
+    header.append(scan)
+  }
   header.append(state.fullscreen,headerResizeGrip(header))
   return header
 }
@@ -946,7 +951,6 @@ async function renderReader(entry, ticket) {
   if (ticket !== revision) return
   if (entry.type === 'daily' || entry.type === 'library') {
     state.vilnaRef = [entry.ref, ...state.refs].find(vilnaReference)
-    if (state.vilnaRef) actions.prepend(link('צורת הדף', vilnaLink(state.vilnaRef)))
   }
   reader = state
   document.body.classList.add('reading-view')
