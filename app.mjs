@@ -1,4 +1,4 @@
-import {vilnaReference} from './vilna-ref.mjs?v=2'
+import {vilnaReference} from './vilna-ref.mjs?v=3'
 import {rowOffset, studyRef} from './study-link.mjs?v=2'
 import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=20'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
@@ -53,6 +53,12 @@ function link(label, href) {
   const item = node('a', label, {href})
   if (href.startsWith('https:')) Object.assign(item, {target:'_blank', rel:'noopener noreferrer'})
   return item
+}
+
+function vilnaLink(ref) {
+  const url = new URL('./vilna.html', location.href)
+  url.searchParams.set('ref', ref)
+  return url.href
 }
 
 function status(message = '') {
@@ -665,8 +671,12 @@ async function daily(ticket, date, program) {
     return
   }
   const grid = node('div', '', {className:'grid'})
-  grid.append(...items.map(item => card(item.title?.he || item.category, item.displayValue?.he || item.heRef || item.ref,
-    () => { location.hash = dailyLink(calendarProgram(item), dailyDate) })))
+  grid.append(...items.map(item => {
+    const study = card(item.title?.he || item.category, item.displayValue?.he || item.heRef || item.ref,
+      () => { location.hash = dailyLink(calendarProgram(item), dailyDate) })
+    if (vilnaReference(item.ref)) study.append(link('צורת הדף', vilnaLink(item.ref)))
+    return study
+  }))
   view.append(grid)
 }
 
@@ -934,6 +944,10 @@ async function renderReader(entry, ticket) {
     bookmarkKey:'bookmarks:' + id, bookmarks:await read('bookmarks:' + id) || [],
     modeKey:'reading-mode:' + id}
   if (ticket !== revision) return
+  if (entry.type === 'daily' || entry.type === 'library') {
+    state.vilnaRef = [entry.ref, ...state.refs].find(vilnaReference)
+    if (state.vilnaRef) actions.prepend(link('צורת הדף', vilnaLink(state.vilnaRef)))
+  }
   reader = state
   document.body.classList.add('reading-view')
   if (!personal && !entry.bundled) {
@@ -2347,13 +2361,8 @@ function readerControls(state) {
     iconTool('notes','מקורות ופירושים בסידור',()=>siddurSources(state)),
     iconTool('type',state.siddurAccents?'הסתרת טעמי המקור':'טעמי המקרא בציטוטים',()=>toggleSiddurAccents(state)))
   if (state.entry.type==='daily') controls.push(iconTool('previous','הצג סוף הלימוד הקודם',()=>showPreviousStudy(state)))
-  const ref = (state.entry.type === 'daily' || state.entry.type === 'library')
-    ? state.refs.find(vilnaReference) : null
-  if (ref) controls.push(iconTool('source','צורת הדף',()=>{
-    const url = new URL('./vilna.html',location.href)
-    url.searchParams.set('ref',ref)
-    window.open(url,'_blank','noopener')
-  }))
+  if (state.vilnaRef) controls.unshift(iconTool('source','צורת הדף',()=>
+    window.open(vilnaLink(state.vilnaRef),'_blank','noopener')))
   if (torahReferences(state.refs)) controls.push(iconTool('source','שניים מקרא ואחד תרגום',async()=>{
     if (state.mode==='shnayim') { await setReadingMode(state,'source',new Map()); return }
     const translation=await onkelos(state.refs,state.rows)

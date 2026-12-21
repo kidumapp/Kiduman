@@ -7,33 +7,73 @@
 <main>
   <h1>צורת הדף</h1>
   <p id="daf"></p>
-  <nav id="pages" aria-label="עמודי הדף" hidden></nav>
-  <p id="credit" hidden>הסריקות נפתחות אצל Shas.org. מקור הסריקות HebrewBooks והוצאת ח. וגשל.</p>
+  <nav id="pages" class="controls inline" aria-label="עמודי הדף" hidden></nav>
+  <p id="scan-status" role="status"></p>
+  <figure id="scan" style="margin:0" hidden>
+    <img style="display:block;width:100%;max-width:850px;margin:auto" alt="">
+  </figure>
+  <p id="sources" class="controls inline"></p>
   <p><a href="./">חזרה לקידומן</a></p>
 </main>
 <script type="module">
-import {vilnaReference} from './vilna-ref.mjs?v=2'
+import {vilnaReference, vilnaScan} from './vilna-ref.mjs?v=3'
 
-const ref = new URLSearchParams(location.search).get('ref') || ''
+const url = new URL(location.href)
+const ref = url.searchParams.get('ref') || ''
 const match = vilnaReference(ref)
 const title = document.querySelector('#daf')
 const pages = document.querySelector('#pages')
+const status = document.querySelector('#scan-status')
+const sources = document.querySelector('#sources')
+const sideName = {a:'עמוד א׳', b:'עמוד ב׳'}
+
+function link(label, href) {
+  const item = document.createElement('a')
+  item.textContent = label
+  item.href = href
+  return item
+}
+
 if (match) {
-  const {tractate, daf, amud} = match
   title.textContent = ref
-  const sides = amud === 'b' ? ['b','a'] : ['a','b']
-  for (const side of sides) {
-    const url = new URL('https://www.shas.org/daf-pdf/api/')
-    url.search = new URLSearchParams({masechta:tractate,daf:String(daf),amud:side})
-    const link = document.createElement('a')
-    link.href = url.href
-    link.textContent = side === 'a' ? 'פתח עמוד א׳ ב־Shas.org' : 'פתח עמוד ב׳ ב־Shas.org'
-    pages.append(link,document.createElement('br'))
+  const scans = Object.fromEntries(['a','b'].map(amud => [amud,vilnaScan({...match,amud})]))
+  const requested = url.searchParams.get('amud') || match.amud
+  const selected = ['a','b'].find(side => side === requested && scans[side])
+    || ['a','b'].find(side => scans[side])
+  if (!selected) {
+    status.textContent = 'לא נמצאה סריקה לדף הזה.'
+  } else {
+    for (const side of ['a','b']) {
+      if (!scans[side]) continue
+      const destination = new URL(url)
+      destination.searchParams.set('amud',side)
+      const page = link(sideName[side],destination.href)
+      if (side === selected) page.setAttribute('aria-current','page')
+      pages.append(page)
+    }
+    pages.hidden = false
+
+    const scan = scans[selected]
+    if (scan.image) {
+      const figure = document.querySelector('#scan')
+      const img = figure.querySelector('img')
+      status.textContent = 'טוען סריקה…'
+      img.alt = ref + ' · ' + sideName[selected]
+      img.addEventListener('load', () => {
+        figure.hidden = false
+        status.textContent = ''
+      }, {once:true})
+      img.addEventListener('error', () => {
+        status.textContent = 'הסריקה לא נטענה כאן. אפשר לפתוח אותה באתר המקור.'
+      }, {once:true})
+      img.src = scan.image
+      sources.append(link('פתיחה ב־E-Daf',scan.href),link('PDF ב־Shas.org',scan.pdf))
+    } else {
+      sources.append(link('פתיחת הסריקה ב־Shas.org',scan.href))
+    }
   }
-  pages.hidden = false
-  document.querySelector('#credit').hidden = false
 } else {
-  title.textContent = 'לא נמצא דף סרוק למראה המקום הזה. אפשר לחזור ללימוד הטקסט בקידומן.'
+  status.textContent = 'לא נמצא דף סרוק למראה המקום הזה.'
 }
 </script>
 </html>
