@@ -339,3 +339,11 @@ dialog:not(#reader-tool-dialog)>form:first-child{position:sticky;top:0;z-index:2
 .vilna-page nav a:hover,.vilna-page nav a:focus-visible {background:var(--soft)}
 .vilna-page nav small {display:block;color:var(--muted)}
 .vilna-page #pdf {display:flex;flex-wrap:wrap;gap:1rem}
+@media(max-width:420px) {
+  .reading-view .reader-toolbar:has(.reader-vilna):not(.toolbar-compact) {flex-wrap:wrap}
+  .reader-toolbar:not(.toolbar-compact) .reader-vilna {
+    order:1;
+    flex:1 0 100%;
+    min-height:36px;
+  }
+}
