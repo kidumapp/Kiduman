@@ -318,3 +318,24 @@ dialog:not(#reader-tool-dialog)>form:first-child{position:sticky;top:0;z-index:2
   height:var(--reader-header-row);
   overflow:hidden;
 }
+.vilna-page {
+  max-width:38rem;
+  margin:auto;
+  padding:1rem;
+}
+.vilna-page nav {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.6rem;
+  margin-block:1rem;
+}
+.vilna-page nav a {
+  min-width:7rem;
+  padding:.6rem 1rem;
+  border:1px solid var(--line);
+  background:var(--paper);
+  text-align:center;
+}
+.vilna-page nav a:hover,.vilna-page nav a:focus-visible {background:var(--soft)}
+.vilna-page nav small {display:block;color:var(--muted)}
+.vilna-page #pdf {display:flex;flex-wrap:wrap;gap:1rem}

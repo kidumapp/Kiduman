@@ -3,77 +3,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>צורת הדף · קידומן</title>
-<link rel="stylesheet" href="./styles.css?v=23">
-<main>
+<link rel="stylesheet" href="./styles.css?v=25">
+<main class="vilna-page">
   <h1>צורת הדף</h1>
   <p id="daf"></p>
-  <nav id="pages" class="controls inline" aria-label="עמודי הדף" hidden></nav>
-  <p id="scan-status" role="status"></p>
-  <figure id="scan" style="margin:0" hidden>
-    <img style="display:block;width:100%;max-width:850px;margin:auto" alt="">
-  </figure>
-  <p id="sources" class="controls inline"></p>
+  <nav id="pages" aria-label="עמודי הדף"></nav>
+  <p id="pdf"></p>
   <p><a href="./">חזרה לקידומן</a></p>
 </main>
 <script type="module">
-import {vilnaReference, vilnaScan} from './vilna-ref.mjs?v=3'
+import {vilnaReference, vilnaScan} from './vilna-ref.mjs?v=4'
 
-const url = new URL(location.href)
-const ref = url.searchParams.get('ref') || ''
+const ref = new URLSearchParams(location.search).get('ref') || ''
 const match = vilnaReference(ref)
 const title = document.querySelector('#daf')
 const pages = document.querySelector('#pages')
-const status = document.querySelector('#scan-status')
-const sources = document.querySelector('#sources')
 const sideName = {a:'עמוד א׳', b:'עמוד ב׳'}
 
-function link(label, href) {
+function link(label, href, caption) {
   const item = document.createElement('a')
   item.textContent = label
   item.href = href
+  if (caption) {
+    const source = document.createElement('small')
+    source.textContent = caption
+    item.append(source)
+  }
   return item
 }
 
 if (match) {
-  title.textContent = ref
-  const scans = Object.fromEntries(['a','b'].map(amud => [amud,vilnaScan({...match,amud})]))
-  const requested = url.searchParams.get('amud') || match.amud
-  const selected = ['a','b'].find(side => side === requested && scans[side])
-    || ['a','b'].find(side => scans[side])
-  if (!selected) {
-    status.textContent = 'לא נמצאה סריקה לדף הזה.'
-  } else {
-    for (const side of ['a','b']) {
-      if (!scans[side]) continue
-      const destination = new URL(url)
-      destination.searchParams.set('amud',side)
-      const page = link(sideName[side],destination.href)
-      if (side === selected) page.setAttribute('aria-current','page')
-      pages.append(page)
-    }
-    pages.hidden = false
-
-    const scan = scans[selected]
-    if (scan.image) {
-      const figure = document.querySelector('#scan')
-      const img = figure.querySelector('img')
-      status.textContent = 'טוען סריקה…'
-      img.alt = ref + ' · ' + sideName[selected]
-      img.addEventListener('load', () => {
-        figure.hidden = false
-        status.textContent = ''
-      }, {once:true})
-      img.addEventListener('error', () => {
-        status.textContent = 'הסריקה לא נטענה כאן. אפשר לפתוח אותה באתר המקור.'
-      }, {once:true})
-      img.src = scan.image
-      sources.append(link('פתיחה ב־E-Daf',scan.href),link('PDF ב־Shas.org',scan.pdf))
-    } else {
-      sources.append(link('פתיחת הסריקה ב־Shas.org',scan.href))
+  const sides = match.amud === 'b' ? ['b','a'] : ['a','b']
+  for (const amud of sides) {
+    const scan = vilnaScan({...match,amud})
+    if (!scan) continue
+    pages.append(link(sideName[amud],scan.href,scan.pdf ? 'E-Daf' : 'Shas.org'))
+    if (scan.pdf) {
+      document.querySelector('#pdf').append(link('PDF · ' + sideName[amud],scan.pdf))
     }
   }
-} else {
-  status.textContent = 'לא נמצא דף סרוק למראה המקום הזה.'
 }
+title.textContent = pages.childElementCount ? ref : 'לא נמצאה סריקה למראה המקום הזה.'
 </script>
 </html>

@@ -1,4 +1,4 @@
-import {vilnaReference} from './vilna-ref.mjs?v=3'
+import {vilnaReference} from './vilna-ref.mjs?v=4'
 import {rowOffset, studyRef} from './study-link.mjs?v=2'
 import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=20'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'

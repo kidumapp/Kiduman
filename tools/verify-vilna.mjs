@@ -13,7 +13,7 @@ test('daily, weekly and library references resolve to the expected scans', () =>
   for (const [ref, tractate, daf, amud, id] of cases) {
     const match = vilnaReference(ref)
     assert.deepEqual(match, {tractate, daf, amud})
-    assert.equal(new URL(vilnaScan(match).image).searchParams.get('ID'), id)
+    assert.equal(new URL(vilnaScan(match).href).searchParams.get('ID'), id)
   }
 })
 

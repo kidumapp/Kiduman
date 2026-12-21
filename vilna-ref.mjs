@@ -90,7 +90,6 @@ export function vilnaScan({tractate, daf, amud}) {
   const params = new URLSearchParams({ID:String(first + offset), size:'2'})
   return {
     href:'https://e-daf.com/index.asp?' + params,
-    image:'https://images.e-daf.com/DafImg.asp?' + params,
     pdf:pdf.href,
   }
 }
