@@ -341,20 +341,28 @@ export function projectPrayer(edition, nusach, prayer, day, options) {
         const zimunEnd = ashkenaz ? 20 : sefard ? 17 : 15
         if (ashkenaz && rowIndex===0) return
         if ((ashkenaz && rowIndex===1) || (sefard && rowIndex===0)) {
-          const shir = !day.includes('tachanun')
+          // Tachanun is also omitted at a wedding or brit meal on an ordinary weekday.
+          const shir = meal==='wedding' || meal==='brit' || !day.includes('tachanun')
           const label = shir ? 'שיר המעלות' : 'על נהרות בבל'
           result.push({text:label,heading:true,stable:sectionIndex*2048+800,sectionName:label})
           if (shir) { text=shirHamaalot; noteRanges=null }
         }
         if (rowIndex>=zimunStart && rowIndex<zimunEnd) {
-          if (!publicPrayer && meal!=='wedding' && meal!=='brit') return
+          const optionalZimun = meal!=='wedding' && meal!=='brit'
+          // Toggling reverses the initial state, which follows the zimun preference.
+          const open = !optionalZimun || Boolean(publicPrayer)!==expanded.has('zimun')
           if (rowIndex===zimunStart)
-            result.push({text:'זימון',heading:true,stable:sectionIndex*2048+801,sectionName:'זימון'})
-          if (meal!=='wedding' && meal!=='brit') {
+            result.push({text:'זימון',heading:true,stable:sectionIndex*2048+801,sectionName:'זימון',
+              ...(optionalZimun ? {toggle:'zimun',open} : {})})
+          if (!open) return
+          if (optionalZimun) {
             if (sefard && rowIndex>=10) return
             rule=noteRanges?.length ? 'note' : ''
           }
         }
+        // Close the zimun section before the first blessing.
+        if (rowIndex===zimunEnd)
+          result.push({text:'ברכת הזן',heading:true,stable:sectionIndex*2048+802,sectionName:'ברכת הזן'})
       }
       const plain = text.replace(/[\u0591-\u05bd\u05bf-\u05c7]/gu,'').trim()
       if (['The Shema','Blessings of the Shema'].includes(name) && publicPrayer && (service==='shacharit' || service==='arvit') &&
