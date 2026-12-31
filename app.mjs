@@ -14,6 +14,8 @@ const $ = selector => document.querySelector(selector)
 const view = $('#view')
 const home = $('#home')
 const settings = $('#settings')
+// Re-enable after the section mapping and commentary tabs are ready for release.
+const prayerCommentaryEnabled = false
 const preferences = {...defaults, ...await read('preferences').catch(() => null)}
 preferences.theme = {light:'blue_cream', dark:'blue_night'}[preferences.theme] || preferences.theme
 const readingSettings = $('#reading-settings')
@@ -1044,7 +1046,9 @@ async function renderReader(entry, ticket) {
   }
   state.article.dataset.readingMode = state.mode
   renderPage(state, rowOffset(rows, mark))
-  const [mode,savedTabs,prayerTabs] = await Promise.all([read(state.modeKey),read(state.tabsKey),entry.bundled ? read(state.tabsKey+':prayer') : null])
+  const [mode,savedTabs,prayerTabs] = entry.type === 'prayer' && !prayerCommentaryEnabled
+    ? []
+    : await Promise.all([read(state.modeKey),read(state.tabsKey),entry.bundled ? read(state.tabsKey+':prayer') : null])
   if (ticket !== revision || reader !== state) return
   if (savedTabs) {
     state.recipe = savedTabs.recipe
@@ -1133,7 +1137,7 @@ function renderPage(state, target) {
       title.style.display='block'
       paragraph.append(title)
     }
-    const prayerSource = state.entry.type==='prayer' && (row.sourceRef || row.linkedSources?.length)
+    const prayerSource = prayerCommentaryEnabled && state.entry.type==='prayer' && (row.sourceRef || row.linkedSources?.length)
     const address = readingAddress(row.address, preferences.addressStyle)
     if (address) {
       const marker = row.sourceRef && state.refs.length
@@ -2356,17 +2360,19 @@ function readerControls(state) {
         .append(siddurControls(state.entry.edition,{},()=>reloadPrayer(state),state.entry.prayer,state,state.entry.prayerDay.purimDate))),
       iconTool('headings',siddurOptions.headings?'הסתרת כותרות':'הצגת כותרות',
         ()=>setSiddurOption('headings',!siddurOptions.headings,redraw)),
-      iconTool('passage','מקורות ופירושים בסידור',()=>siddurSources(state)),
-      iconTool('list','בחירת פירוש לתפילה',()=>siddurSources(state,undefined,true)),
     )
+    if (prayerCommentaryEnabled) controls.push(
+      iconTool('passage','מקורות ופירושים בסידור',()=>siddurSources(state)),
+      iconTool('list','בחירת פירוש לתפילה',()=>siddurSources(state,undefined,true)))
     if (state.entry.hasAccents) controls.push(iconTool('type',siddurOptions.accents?'הסתרת טעמי המקרא בציטוטים':'הצגת טעמי המקרא בציטוטים',
       ()=>setSiddurOption('accents',!siddurOptions.accents,redraw)))
     if (state.rows.some(row=>row.note||row.noteRanges?.length)) controls.push(iconTool('footnotes',
       siddurOptions.notes?'הסתרת הערות':'הצגת הערות',()=>setSiddurOption('notes',!siddurOptions.notes,redraw)))
   }
-  if (!state.entry.bundled && state.entry.type==='prayer' && state.rows.some(row=>row.sourceRef)) controls.push(
-    iconTool('notes','מקורות ופירושים בסידור',()=>siddurSources(state)),
-    iconTool('type',state.siddurAccents?'הסתרת טעמי המקור':'טעמי המקרא בציטוטים',()=>toggleSiddurAccents(state)))
+  if (!state.entry.bundled && state.entry.type==='prayer' && state.rows.some(row=>row.sourceRef)) {
+    if (prayerCommentaryEnabled) controls.push(iconTool('notes','מקורות ופירושים בסידור',()=>siddurSources(state)))
+    controls.push(iconTool('type',state.siddurAccents?'הסתרת טעמי המקור':'טעמי המקרא בציטוטים',()=>toggleSiddurAccents(state)))
+  }
   if (state.entry.type==='daily') controls.push(iconTool('previous','הצג סוף הלימוד הקודם',()=>showPreviousStudy(state)))
   if (state.vilnaRef) controls.unshift(iconTool('source','צורת הדף',()=>
     window.open(vilnaLink(state.vilnaRef),'_blank','noopener')))
