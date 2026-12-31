@@ -1,6 +1,6 @@
 import {vilnaReference} from './vilna-ref.mjs?v=4'
 import {rowOffset, studyRef} from './study-link.mjs?v=2'
-import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=20'
+import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayerNames, siddurDay, weekdayPrayers} from './bundled-siddur.mjs?v=21'
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
@@ -727,7 +727,10 @@ function siddurControls(edition, clock, refresh, prayer, state, purimDate) {
     }),
     selectOption(prayer==='birkatHamazon'?'זימון':'אופן התפילה',
       prayer==='birkatHamazon'?[[0,'בלי זימון'],[1,'עם זימון']]:[[0,'יחיד'],[1,'ציבור']],Number(siddurOptions.publicPrayer),
-      value=>setSiddurOption('publicPrayer',value==='1',refresh))
+      value=>{
+        prayerExpanded.delete('zimun')
+        return setSiddurOption('publicPrayer',value==='1',refresh)
+      })
   )
   if (prayer==='birkatHamazon') controls.append(selectOption('סוג הסעודה',
     [['regular','רגילה'],['wedding','שבע ברכות'],['brit','ברית מילה']],siddurOptions.meal,
@@ -838,7 +841,7 @@ function appendPrayerContents(state,content) {
   for (const row of state.rows.filter(item=>item.contentsTitle || item.heading && item.showInContents!==false && !item.toggle?.startsWith('repetition:')))
     content.append(button(row.contentsTitle || row.text,()=>{
       toolsDialog.close()
-      if (!siddurOptions.headings && row.toggle && !prayerExpanded.has(row.toggle))
+      if (!siddurOptions.headings && row.toggle && !(row.open ?? prayerExpanded.has(row.toggle)))
         return togglePrayerSection(state,row.toggle,row.offset)
       jumpTo(state,row.offset)
     },'siddur-toc'))
@@ -1109,10 +1112,10 @@ function renderPage(state, target) {
     if (state.entry.bundled && row.heading) {
       const text=node('strong',row.text)
       paragraph.className='siddur-heading'
-      paragraph.hidden=!siddurOptions.headings && row.toggle!=='Beit Yaakov'
+      paragraph.hidden=!siddurOptions.headings && !['Beit Yaakov','zimun'].includes(row.toggle)
       pendingSiddurBreak=paragraph.hidden
       if (row.toggle) {
-        const expanded=prayerExpanded.has(row.toggle)
+        const expanded=row.open ?? prayerExpanded.has(row.toggle)
         const toggle=button(row.text+' '+(expanded?'▴':'▾'),()=>togglePrayerSection(state,row.toggle,row.offset))
         toggle.setAttribute('aria-expanded',String(expanded))
         paragraph.append(toggle)
