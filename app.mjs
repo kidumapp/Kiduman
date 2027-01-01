@@ -4,7 +4,7 @@ import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayer
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
-import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, finishSignIn, pair, queue, remote, startSignIn, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=9'
+import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, googleChallenge, googleConnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=9'
 
 import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=8'
 
@@ -359,8 +359,8 @@ async function tasks(ticket, date = localDate(zone())) {
   const tasks = await browserTasks()
   if (ticket !== revision) return
   if (!tasks) {
-    view.append(node('p', 'כדי לראות ולסמן משימות, התחבר עם אותו חשבון Google כמו בטלפון.'))
-    view.append(button('התחברות וסנכרון', () => $('#prefs').click()))
+    view.append(node('p', 'כדי לסמן ביצוע, צמד את הדפדפן עם קוד ממסך צימוד וסנכרון בטלפון.'))
+    view.append(button('צימוד וסנכרון', () => $('#prefs').click()))
     return
   }
   const label = node('label', 'תאריך ביצוע')
@@ -497,7 +497,7 @@ async function refreshReminders(ticket) {
   }
   container.replaceChildren()
   if (remote.error) container.append(node('p',remote.error.message,{role:'status'}))
-  else if (!remote.tasks) container.append(node('p','כדי לראות תזכורות מהאפליקציה, התחבר בהגדרות עם אותו חשבון Google כמו בטלפון.'))
+  else if (!remote.tasks) container.append(node('p','כדי לראות תזכורות מהאפליקציה, צמד את האתר עם קוד ממסך צימוד וסנכרון משימות בטלפון.'))
   if (list.childElementCount) container.append(list)
   else if (remote.tasks) container.append(node('p','אין תזכורות להצגה.'))
 }
@@ -541,8 +541,8 @@ async function syncedStudy(ticket, parameter) {
   const connected = await connection()
   if (ticket !== revision) return
   if (!connected) {
-    view.append(node('p', 'כדי לראות את הלימודים מהטלפון, התחבר בהגדרות עם אותו חשבון Google כמו בטלפון.'))
-    view.append(button('התחברות וסנכרון', () => $('#prefs').click()), link('קטלוג הלימוד היומי של ספריא','#daily'))
+    view.append(node('p', 'כדי לראות את הלימודים מהטלפון, פתח הגדרות וצמד את הדפדפן.'))
+    view.append(button('צימוד וסנכרון', () => $('#prefs').click()), link('קטלוג הלימוד היומי של ספריא','#daily'))
     return
   }
   const [allRecords, programs, hiddenIds] = await Promise.all([syncedStudies(),syncedPrograms(),read(hiddenCombinationsKey)])
@@ -2489,14 +2489,59 @@ async function saveDesign(property) {
 }
 
 
+let googleScript
+function loadGoogle() {
+  if (!googleScript) googleScript = new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.onload = resolve
+    script.onerror = () => reject(new Error('לא ניתן לטעון את כניסת Google. בדוק את החיבור ונסה שוב.'))
+    document.head.append(script)
+  })
+  return googleScript
+}
+
+let googleButtonAt = 0
+async function googleButton() {
+  // The sign-in request behind a button lasts ten minutes, so a fresh button is left in place.
+  if (Date.now() - googleButtonAt < 540000) return
+  googleButtonAt = Date.now()
+  const holder = $('#google-signin')
+  holder.replaceChildren()
+  try {
+    const [{nonce, clientId}] = await Promise.all([googleChallenge(), loadGoogle()])
+    google.accounts.id.initialize({
+      client_id: clientId, nonce, ux_mode: 'popup', auto_select: false,
+      callback: response => protect(async () => {
+        googleButtonAt = 0
+        if (!response.credential) { await syncUI('הכניסה עם Google בוטלה.'); return }
+        try { await googleConnect(response.credential, nonce) }
+        catch (error) { await syncUI(error.message); return }
+        await syncNow()
+        if (location.hash === '#continue' || reader && !reader.viewed) await show()
+      })
+    })
+    google.accounts.id.renderButton(holder, {
+      type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular',
+      logo_alignment: 'center', locale: 'he', width: Math.min(400, Math.max(200, holder.clientWidth))
+    })
+  } catch (error) {
+    googleButtonAt = 0
+    holder.textContent = error.message || 'הכניסה עם Google לא זמינה כרגע.'
+  }
+}
+
 async function syncUI(message) {
   const linked = await connection()
-  $('#google-signin').hidden = Boolean(linked?.google)
-  $('#old-pairing').hidden = Boolean(linked)
+  $('#pair-form').hidden = Boolean(linked)
+  $('#google-signin').hidden = Boolean(linked)
   $('#sync-actions').hidden = !linked
-  $('#sync-state').textContent = message || (linked?.google ? 'מחובר' + (linked.email ? ' · ' + linked.email : '') + '.'
-    : linked ? 'הדפדפן מחובר בקוד ישן, והסנכרון ממשיך. אפשר להתחבר עם Google במקומו.'
-      : 'התחבר עם אותו חשבון Google כמו בטלפון, והקריאה והמשימות יסתנכרנו.')
+  const state = linked?.via === 'google' ? 'מחובר עם Google' + (linked.email ? ': ' + linked.email : '') + '.'
+    : linked ? 'הדפדפן מחובר לקידומן במספר.' : ''
+  $('#sync-state').textContent = [state, message].filter(Boolean).join(' ')
+    || 'מתחברים עם אותו חשבון Google כמו בטלפון, והמשימות ומיקום הקריאה מסתנכרנים.'
+  if (!linked && settings.open) protect(googleButton)
 }
 
 function syncNow() {
@@ -2538,25 +2583,19 @@ $('#prefs').onclick = () => {
   settings.showModal()
   protect(syncUI)
 }
-$('#google-signin').onclick = event => protect(async () => {
-  const control = event.currentTarget
-  control.disabled = true
-  await syncUI('עובר להתחברות עם Google…')
-  try { await startSignIn() } catch (error) { await syncUI(error.message); control.disabled = false }
-})
-// Kept only until every installed app version can sign in with Google.
 $('#pair-form').onsubmit = event => {
   event.preventDefault()
   protect(async () => {
-    const input = $('#pair-code'), submit = event.currentTarget.querySelector('button')
+    const input = $('#pair-code')
+    const code = input.value.trim()
+    const submit = event.currentTarget.querySelector('button')
     submit.disabled = true
-    try { await pair(input.value.trim()); input.value = '' } catch (error) { await syncUI(error.message); return }
+    try { await pair(code); input.value = '' } catch (error) { await syncUI(error.message); return }
     finally { submit.disabled = false }
     await syncNow()
     if (location.hash === '#continue' || reader && !reader.viewed) await show()
   })
 }
-window.addEventListener('pageshow', () => { $('#google-signin').disabled = false })
 $('#sync-now').onclick = () => protect(async () => {
   await syncNow()
   if (location.hash === '#continue' || reader && !reader.viewed) await show()
@@ -2607,10 +2646,6 @@ document.addEventListener('visibilitychange', () => {
 })
 navigator.serviceWorker?.register('./sw.js').catch(() => {})
 applyPreferences()
-// Before routing: the address may carry Google's reply instead of a page name.
-await finishSignIn().then(async connected => {
-  if (connected) { settings.showModal(); await syncUI() }
-}, async error => { settings.showModal(); await syncUI(error.message) })
 setInterval(() => protect(checkReminders),15000)
 startAutomaticSync()
 await protect(() => show(false))
