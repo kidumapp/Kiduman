@@ -4,7 +4,7 @@ import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayer
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
-import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, finishSignIn, queue, remote, startSignIn, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=8'
+import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, finishSignIn, pair, queue, remote, startSignIn, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=9'
 
 import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=8'
 
@@ -2492,6 +2492,7 @@ async function saveDesign(property) {
 async function syncUI(message) {
   const linked = await connection()
   $('#google-signin').hidden = Boolean(linked?.google)
+  $('#old-pairing').hidden = Boolean(linked)
   $('#sync-actions').hidden = !linked
   $('#sync-state').textContent = message || (linked?.google ? 'מחובר' + (linked.email ? ' · ' + linked.email : '') + '.'
     : linked ? 'הדפדפן מחובר בקוד ישן, והסנכרון ממשיך. אפשר להתחבר עם Google במקומו.'
@@ -2543,6 +2544,18 @@ $('#google-signin').onclick = event => protect(async () => {
   await syncUI('עובר להתחברות עם Google…')
   try { await startSignIn() } catch (error) { await syncUI(error.message); control.disabled = false }
 })
+// Kept only until every installed app version can sign in with Google.
+$('#pair-form').onsubmit = event => {
+  event.preventDefault()
+  protect(async () => {
+    const input = $('#pair-code'), submit = event.currentTarget.querySelector('button')
+    submit.disabled = true
+    try { await pair(input.value.trim()); input.value = '' } catch (error) { await syncUI(error.message); return }
+    finally { submit.disabled = false }
+    await syncNow()
+    if (location.hash === '#continue' || reader && !reader.viewed) await show()
+  })
+}
 window.addEventListener('pageshow', () => { $('#google-signin').disabled = false })
 $('#sync-now').onclick = () => protect(async () => {
   await syncNow()

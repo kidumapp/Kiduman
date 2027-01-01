@@ -28,7 +28,7 @@
   <link rel="icon" href="./kiduman.png" type="image/png">
   <link rel="apple-touch-icon" href="./kiduman.png">
   <link rel="stylesheet" href="./styles.css?v=26">
-  <script type="module" src="./app.mjs?v=54"></script>
+  <script type="module" src="./app.mjs?v=55"></script>
 </head>
 <body>
   <a class="skip" href="#main">דילוג לתוכן</a>
@@ -103,6 +103,13 @@
       <h3 id="pair-title">סנכרון עם הטלפון</h3>
       <p id="sync-state" role="status"></p>
       <button type="button" class="primary" id="google-signin">התחברות עם Google</button>
+      <details id="old-pairing">
+        <summary>בטלפון אין עדיין התחברות עם Google?</summary>
+        <form id="pair-form">
+          <label for="pair-code">קוד ממסך צימוד וסנכרון בגרסה הקודמת של האפליקציה</label>
+          <div class="inline"><input id="pair-code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off" dir="ltr"><button>חיבור</button></div>
+        </form>
+      </details>
       <div class="inline" id="sync-actions" hidden><button type="button" id="sync-now">סנכרון עכשיו</button><button type="button" id="disconnect">ניתוק</button></div>
     </section>
   </dialog>

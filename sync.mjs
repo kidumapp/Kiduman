@@ -5,7 +5,11 @@ const pairing = 'reading-pairing'
 const signingIn = 'google-signin'
 let active
 
-export const connection = () => read(pairing)
+// The first Google version of the site marked its connection with `via` and held a full account session.
+export const connection = async () => {
+  const current = await read(pairing)
+  return current?.via === 'google' ? {...current, google: true} : current
+}
 
 async function request(path, {token, body} = {}) {
   const headers = {Accept: 'application/json'}
@@ -23,7 +27,7 @@ async function request(path, {token, body} = {}) {
   }
   if (!response.ok) {
     const messages = {401: 'החיבור פג. התחבר שוב עם Google.', 429: 'בוצעו יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.'}
-    throw new Error(messages[response.status] || 'שרת הסנכרון לא זמין כרגע.')
+    throw Object.assign(new Error(messages[response.status] || 'שרת הסנכרון לא זמין כרגע.'), {status: response.status})
   }
   return response.json()
 }
@@ -85,6 +89,23 @@ async function keepProgress(from, to) {
   }
 }
 
+export async function pair(code) {
+  let result
+  try {
+    result = await request('/v1/pair/claim', {body: {
+      pairingCode: code, name: 'קידומן בדפדפן', target: 'phone', scope: 'browser'
+    }})
+  } catch (error) {
+    if (error.status === 400) throw new Error('בדוק שהקוד נוצר במסך סנכרון הקריאה.')
+    if (error.status === 404) throw new Error('הקוד לא נמצא או שכבר נוצל. צור קוד חדש במסך צימוד וסנכרון בקידומן.')
+    throw error
+  }
+  if (!['reading','browser'].includes(result.kind) || !/^[a-f\d]{24}$/.test(result.channelId) || !result.deviceToken) {
+    throw new Error('יש להזין קוד ייעודי לסנכרון קריאה.')
+  }
+  await write(pairing, {channel: result.channelId, token: result.deviceToken, device: result.clientId, kind: result.kind})
+}
+
 export async function browserTasks() {
   const current = await connection()
   if (current?.kind !== 'browser') return null
@@ -112,6 +133,8 @@ export async function completeTask(id, occurrenceKey, completed) {
 }
 
 export async function disconnect() {
+  const current = await connection()
+  if (current?.via === 'google') await request('/v3/account/logout', {token: current.token, body: {}}).catch(() => {})
   await remove(pairing)
 }
 
