@@ -4,7 +4,7 @@ import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayer
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
-import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, googleChallenge, googleConnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=8'
+import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, googleChallenge, googleConnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=9'
 
 import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=8'
 
@@ -2502,7 +2502,11 @@ function loadGoogle() {
   return googleScript
 }
 
+let googleButtonAt = 0
 async function googleButton() {
+  // The sign-in request behind a button lasts ten minutes, so a fresh button is left in place.
+  if (Date.now() - googleButtonAt < 540000) return
+  googleButtonAt = Date.now()
   const holder = $('#google-signin')
   holder.replaceChildren()
   try {
@@ -2510,6 +2514,7 @@ async function googleButton() {
     google.accounts.id.initialize({
       client_id: clientId, nonce, ux_mode: 'popup', auto_select: false,
       callback: response => protect(async () => {
+        googleButtonAt = 0
         if (!response.credential) { await syncUI('הכניסה עם Google בוטלה.'); return }
         try { await googleConnect(response.credential, nonce) }
         catch (error) { await syncUI(error.message); return }
@@ -2518,10 +2523,11 @@ async function googleButton() {
       })
     })
     google.accounts.id.renderButton(holder, {
-      type: 'standard', theme: 'outline', size: 'large',
-      text: 'signin_with', shape: 'rectangular', logo_alignment: 'left', locale: 'he'
+      type: 'standard', theme: 'outline', size: 'large', text: 'signin_with', shape: 'rectangular',
+      logo_alignment: 'center', locale: 'he', width: Math.min(400, Math.max(200, holder.clientWidth))
     })
   } catch (error) {
+    googleButtonAt = 0
     holder.textContent = error.message || 'הכניסה עם Google לא זמינה כרגע.'
   }
 }
@@ -2531,11 +2537,10 @@ async function syncUI(message) {
   $('#pair-form').hidden = Boolean(linked)
   $('#google-signin').hidden = Boolean(linked)
   $('#sync-actions').hidden = !linked
-  $('#sync-state').textContent = message || (linked
-    ? (linked.via === 'google'
-      ? 'מחובר עם Google' + (linked.email ? ': ' + linked.email : '') + '. משימות ומיקום קריאה מסונכרנים.'
-      : 'הדפדפן מצומד לקידומן.')
-    : 'התחבר עם אותו חשבון Google כמו בטלפון, בלי קוד צימוד.')
+  const state = linked?.via === 'google' ? 'מחובר עם Google' + (linked.email ? ': ' + linked.email : '') + '.'
+    : linked ? 'הדפדפן מחובר לקידומן במספר.' : ''
+  $('#sync-state').textContent = [state, message].filter(Boolean).join(' ')
+    || 'מתחברים עם אותו חשבון Google כמו בטלפון, והמשימות ומיקום הקריאה מסתנכרנים.'
   if (!linked && settings.open) protect(googleButton)
 }
 

@@ -80,31 +80,21 @@ export async function googleChallenge() {
 }
 
 export async function googleConnect(idToken, nonce) {
-  const current = await connection()
-  const body = {idToken, nonce, name: 'קידומן בדפדפן'}
-  // A browser paired by code first keeps its reading/tasks: the server
-  // merges that channel into the Google account channel.
-  if (current?.channel && current?.token && current?.via !== 'google') {
-    body.channelId = current.channel
-  }
-  const result = await request('/v3/account/connect', {
-    token: body.channelId ? current.token : undefined, body
-  })
-  if (!/^[a-f\d]{24}$/.test(result.channelId || '') || !result.token) {
+  // The browser asks for the same limited, revocable credential that a pairing number gives.
+  const result = await request('/v3/account/connect', {body: {idToken, nonce, scope: 'browser', name: 'קידומן בדפדפן'}})
+  if (result.kind !== 'browser' || !/^[a-f\d]{24}$/.test(result.channelId || '') || !result.deviceToken) {
     throw new Error('הכניסה עם Google לא הושלמה. נסה שוב.')
   }
-  const device = current?.device || [...crypto.getRandomValues(new Uint8Array(12))]
-    .map(byte => byte.toString(16).padStart(2, '0')).join('')
   await write(pairing, {
-    channel: result.channelId, token: result.token, device,
-    kind: 'browser', via: 'google', email: result.email || ''
+    channel: result.channelId, token: result.deviceToken, device: result.clientId,
+    kind: 'browser', via: 'google', limited: true, email: result.email || ''
   })
-  return result
 }
 
 export async function disconnect() {
   const current = await connection()
-  if (current?.via === 'google' && current.token) {
+  // Connections made before the limited credential hold a full account session, which must be ended.
+  if (current?.via === 'google' && !current.limited && current.token) {
     try { await request('/v3/account/logout', {token: current.token, body: {}}) } catch {}
   }
   await remove(pairing)

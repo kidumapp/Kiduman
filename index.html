@@ -27,8 +27,8 @@
   </script>
   <link rel="icon" href="./kiduman.png" type="image/png">
   <link rel="apple-touch-icon" href="./kiduman.png">
-  <link rel="stylesheet" href="./styles.css?v=26">
-  <script type="module" src="./app.mjs?v=54"></script>
+  <link rel="stylesheet" href="./styles.css?v=27">
+  <script type="module" src="./app.mjs?v=55"></script>
 </head>
 <body>
   <a class="skip" href="#main">דילוג לתוכן</a>
@@ -104,10 +104,11 @@
       <p id="sync-state" role="status"></p>
       <div id="google-signin"></div>
       <form id="pair-form">
-        <label for="pair-code">או קוד ממסך צימוד וסנכרון בקידומן בטלפון</label>
-        <div class="inline"><input id="pair-code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off" dir="ltr"><button class="primary">חיבור</button></div>
+        <p class="divider"><span>או</span></p>
+        <label for="pair-code">מספר שיוצרים בטלפון, במסך ״צימוד וסנכרון״</label>
+        <div class="inline"><input id="pair-code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="שמונה ספרות" required autocomplete="off"><button>חיבור</button></div>
       </form>
-      <div class="inline" id="sync-actions" hidden><button type="button" id="sync-now">סנכרון עכשיו</button><button type="button" id="disconnect">ניתוק</button></div>
+      <div class="inline" id="sync-actions" hidden><button type="button" class="primary" id="sync-now">סנכרון עכשיו</button><button type="button" id="disconnect">ניתוק</button></div>
     </section>
   </dialog>
   <dialog id="reading-settings" aria-labelledby="reading-settings-title">
