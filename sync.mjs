@@ -21,8 +21,16 @@ async function request(path, {token, body} = {}) {
     throw new Error('לא ניתן להגיע לשרת הסנכרון. בדוק את החיבור ונסה שוב.')
   }
   if (!response.ok) {
-    const messages = {400: 'בדוק שהקוד נוצר במסך סנכרון הקריאה.', 401: 'החיבור פג. יש לצמד מחדש.', 404: 'הקוד לא נמצא או שכבר נוצל. צור קוד חדש במסך צימוד וסנכרון בקידומן.', 429: 'בוצעו יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.'}
-    throw new Error(messages[response.status] || 'שרת הסנכרון לא זמין כרגע.')
+    const code = (await response.json().catch(() => ({}))).error
+    const byCode = {
+      GOOGLE_AUTH_NOT_CONFIGURED: 'הכניסה עם Google עדיין לא הוגדרה בשרת.',
+      INVALID_GOOGLE_TOKEN: 'הכניסה עם Google לא אומתה. נסה שוב.',
+      NONCE_EXPIRED: 'הכניסה עם Google פגה. נסה שוב.',
+      CHANNEL_ALREADY_LINKED: 'החיבור הקיים בדפדפן שייך לחשבון Google אחר. נתק אותו קודם.',
+      PAIRING_RATE_LIMITED: 'בוצעו יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.'
+    }
+    const messages = {400: 'בדוק שהקוד נוצר במסך סנכרון הקריאה.', 401: 'החיבור פג. יש להתחבר מחדש.', 404: 'הקוד לא נמצא או שכבר נוצל. צור קוד חדש במסך צימוד וסנכרון בקידומן.', 429: 'בוצעו יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.'}
+    throw new Error(byCode[code] || messages[response.status] || 'שרת הסנכרון לא זמין כרגע.')
   }
   return response.json()
 }
@@ -65,7 +73,40 @@ export async function completeTask(id, occurrenceKey, completed) {
   })
 }
 
+export async function googleChallenge() {
+  const result = await request('/v3/account/challenge', {body: {}})
+  if (!result.nonce || !result.clientId) throw new Error('שרת הסנכרון עדיין לא מוכן לכניסה עם Google.')
+  return result
+}
+
+export async function googleConnect(idToken, nonce) {
+  const current = await connection()
+  const body = {idToken, nonce, name: 'קידומן בדפדפן'}
+  // A browser paired by code first keeps its reading/tasks: the server
+  // merges that channel into the Google account channel.
+  if (current?.channel && current?.token && current?.via !== 'google') {
+    body.channelId = current.channel
+  }
+  const result = await request('/v3/account/connect', {
+    token: body.channelId ? current.token : undefined, body
+  })
+  if (!/^[a-f\d]{24}$/.test(result.channelId || '') || !result.token) {
+    throw new Error('הכניסה עם Google לא הושלמה. נסה שוב.')
+  }
+  const device = current?.device || [...crypto.getRandomValues(new Uint8Array(12))]
+    .map(byte => byte.toString(16).padStart(2, '0')).join('')
+  await write(pairing, {
+    channel: result.channelId, token: result.token, device,
+    kind: 'browser', via: 'google', email: result.email || ''
+  })
+  return result
+}
+
 export async function disconnect() {
+  const current = await connection()
+  if (current?.via === 'google' && current.token) {
+    try { await request('/v3/account/logout', {token: current.token, body: {}}) } catch {}
+  }
   await remove(pairing)
 }
 
