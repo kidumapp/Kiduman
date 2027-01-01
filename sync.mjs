@@ -2,6 +2,7 @@ import {keys, read, remove, write} from './data.mjs?v=5'
 
 const base = 'https://jewish-watch-sync.jewish-watch.workers.dev'
 const pairing = 'reading-pairing'
+const signingIn = 'google-signin'
 let active
 
 export const connection = () => read(pairing)
@@ -21,22 +22,67 @@ async function request(path, {token, body} = {}) {
     throw new Error('לא ניתן להגיע לשרת הסנכרון. בדוק את החיבור ונסה שוב.')
   }
   if (!response.ok) {
-    const messages = {400: 'בדוק שהקוד נוצר במסך סנכרון הקריאה.', 401: 'החיבור פג. יש לצמד מחדש.', 404: 'הקוד לא נמצא או שכבר נוצל. צור קוד חדש במסך צימוד וסנכרון בקידומן.', 429: 'בוצעו יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.'}
+    const messages = {401: 'החיבור פג. התחבר שוב עם Google.', 429: 'בוצעו יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.'}
     throw new Error(messages[response.status] || 'שרת הסנכרון לא זמין כרגע.')
   }
   return response.json()
 }
 
-export async function pair(code) {
+// Google returns to the registered home page with a signed identity token in the address fragment.
+// No Google script runs on the site, and the token is only good for the sync server's one-time nonce.
+function returnAddress() {
+  const canonical = document.querySelector('link[rel=canonical]').href
+  return new URL(canonical).origin === location.origin ? canonical : new URL('./', location.href).href
+}
+
+export async function startSignIn() {
   const server = await request('/health')
-  if (!server.browserPairing) throw new Error('שרת הסנכרון עדיין לא תומך בצימוד דפדפן. הקוד לא נוצל.')
-  const result = await request('/v1/pair/claim', {body: {
-    pairingCode: code, name: 'קידומן בדפדפן', target: 'phone', scope: 'browser'
-  }})
-  if (!['reading','browser'].includes(result.kind) || !/^[a-f\d]{24}$/.test(result.channelId) || !result.deviceToken) {
-    throw new Error('יש להזין קוד ייעודי לסנכרון קריאה.')
+  if (!server.googleSignIn) throw new Error('ההתחברות עם Google עדיין לא פעילה בשרת הסנכרון.')
+  const {nonce, clientId} = await request('/v3/account/challenge', {body: {}})
+  const state = crypto.randomUUID()
+  await write(signingIn, {state, nonce, from: location.hash, at: Date.now()})
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: clientId, redirect_uri: returnAddress(), response_type: 'id_token',
+    scope: 'openid email', nonce, state, prompt: 'select_account'
+  }))
+}
+
+// Returns null on an ordinary visit, otherwise whether the browser is now connected.
+export async function finishSignIn() {
+  const reply = new URLSearchParams(location.hash.slice(1))
+  if (!reply.has('state') || !reply.has('id_token') && !reply.has('error')) return null
+  const saved = await read(signingIn)
+  await remove(signingIn)
+  // The token must not stay in the address bar or in the browser history.
+  history.replaceState(null, '', location.pathname + location.search + (saved?.from || ''))
+  if (!saved || saved.state !== reply.get('state') || Date.now() - saved.at > 600000) {
+    throw new Error('ההתחברות פגה. נסה שוב.')
   }
-  await write(pairing, {channel: result.channelId, token: result.deviceToken, device: result.clientId, kind: result.kind})
+  if (reply.has('error')) throw new Error('ההתחברות עם Google בוטלה.')
+  const result = await request('/v3/account/connect', {body: {
+    idToken: reply.get('id_token'), nonce: saved.nonce, scope: 'browser', name: 'קידומן בדפדפן'
+  }})
+  if (result.kind !== 'browser' || !/^[a-f\d]{24}$/.test(result.channelId) || !result.deviceToken) {
+    throw new Error('שרת הסנכרון דורש עדכון להתחברות עם Google.')
+  }
+  const previous = await connection()
+  if (previous && previous.channel !== result.channelId) await keepProgress(previous.channel, result.channelId)
+  await write(pairing, {channel: result.channelId, token: result.deviceToken, device: result.clientId,
+    kind: result.kind, google: true, email: result.email || ''})
+  return true
+}
+
+// Progress made under the earlier code connection is sent to the account; the newer record wins.
+async function keepProgress(from, to) {
+  for (const prefix of ['cloud:', 'pending:']) {
+    const start = prefix + from + ':'
+    for (const old of await keys(start, start + '\uffff')) {
+      const row = await read(old)
+      if (!row || !newer(row, await read(key(to, row)))) continue
+      await write(key(to, row), row)
+      await write('pending:' + to + ':' + id(row), row)
+    }
+  }
 }
 
 export async function browserTasks() {
@@ -59,7 +105,7 @@ export async function createReminder(reminder) {
 
 export async function completeTask(id, occurrenceKey, completed) {
   const current = await connection()
-  if (current?.kind !== 'browser') throw new Error('כדי לסמן משימות, יש לצמד מחדש עם קוד צימוד מהטלפון.')
+  if (current?.kind !== 'browser') throw new Error('כדי לסמן משימות, התחבר עם Google בהגדרות.')
   return request('/v1/browser-tasks/' + current.channel + '/' + encodeURIComponent(id) + '/completion', {
     token:current.token, body:{occurrenceKey, completed}
   })

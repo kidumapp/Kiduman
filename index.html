@@ -28,7 +28,7 @@
   <link rel="icon" href="./kiduman.png" type="image/png">
   <link rel="apple-touch-icon" href="./kiduman.png">
   <link rel="stylesheet" href="./styles.css?v=26">
-  <script type="module" src="./app.mjs?v=53"></script>
+  <script type="module" src="./app.mjs?v=54"></script>
 </head>
 <body>
   <a class="skip" href="#main">דילוג לתוכן</a>
@@ -57,13 +57,13 @@
           </div>
         </header>
         <div class="grid home-features">
-          <section class="card"><h2>לימוד יומי</h2><p>עיון בלוח הלימוד של ספריא וגישה למסלולי הלימוד האישיים לאחר צימוד לאפליקציה.</p><a href="#daily">קטלוג הלימוד היומי</a> · <a href="#continue">הלימודים שלי</a> · <a href="./daily-study.html">מדריך ללימוד יומי</a> · <a href="./daf-yomi.html">הדף היומי</a> · <a href="./mishnah-yomit.html">משנה יומית</a></section>
+          <section class="card"><h2>לימוד יומי</h2><p>עיון בלוח הלימוד של ספריא וגישה למסלולי הלימוד האישיים לאחר התחברות עם Google.</p><a href="#daily">קטלוג הלימוד היומי</a> · <a href="#continue">הלימודים שלי</a> · <a href="./daily-study.html">מדריך ללימוד יומי</a> · <a href="./daf-yomi.html">הדף היומי</a> · <a href="./mishnah-yomit.html">משנה יומית</a></section>
           <section class="card"><h2>מקורות ופירושים</h2><p>תנ״ך, משנה, תלמוד והלכה. פותחים פירוש לפי פסוק, בוחרים טאבים לפירושים או יוצרים פירוש משולב לצד המקור.</p><a href="#library">חיפוש לפי מראה מקום</a> · <a href="./library.html">מדריך לספרייה ולפירושים</a></section>
           <section class="card"><h2>סידור תפילה</h2><p>סידור בנוסח אשכנז, ספרד ועדות המזרח. בוחרים תפילה מתוך תוכן העניינים או פותחים ישירות את תפילת הדרך.</p><a href="#siddur">בחירת נוסח ותפילה</a> · <a href="./siddur.html">מדריך לסידור המקוון</a> · <a href="./siddur-sefard.html">סידור נוסח ספרד</a> · <a href="./tefilat-haderech.html">תפילת הדרך המלאה</a></section>
           <section class="card"><h2>כלי קריאה</h2><p>גופנים וערכות צבעים, מסך מלא, סימניות, חיצי גלילה והקראה בעברית כשיש קול מתאים בדפדפן. אפשר לשמור קטעים לקריאה גם בלי חיבור.</p><a href="#saved">הספרים שלי</a></section>
           <section class="card">
             <h2>ממשיכים מאיפה שעצרתם</h2>
-            <p>ספריית התורה, הלימוד היומי והסידור זמינים בדפדפן. אחרי צימוד לקידומן באנדרואיד, אפשר להתחיל ללמוד בטלפון, לעבור למחשב או לטאבלט ולהמשיך ממקום הקריאה האחרון שסונכרן במסלולים הנתמכים.</p>
+            <p>ספריית התורה, הלימוד היומי והסידור זמינים בדפדפן. אחרי התחברות עם אותו חשבון Google בקידומן באנדרואיד, אפשר להתחיל ללמוד בטלפון, לעבור למחשב או לטאבלט ולהמשיך ממקום הקריאה האחרון שסונכרן במסלולים הנתמכים.</p>
             <a href="#continue">פתיחת הלימודים שלי</a> · <a href="./last-study.html">איך פותחים את הלימוד האחרון בכל מכשיר?</a>
           </section>
         </div>
@@ -100,12 +100,9 @@
     <button type="button" id="reading-prefs">הגדרות קריאה</button>
     <label>לוח לימוד <select id="region"><option value="Israel">ישראל</option><option value="diaspora">חוץ לארץ</option></select></label>
     <section class="pair-section" aria-labelledby="pair-title">
-      <h3 id="pair-title">סנכרון קריאה</h3>
+      <h3 id="pair-title">סנכרון עם הטלפון</h3>
       <p id="sync-state" role="status"></p>
-      <form id="pair-form">
-        <label for="pair-code">קוד ממסך צימוד וסנכרון בקידומן בטלפון</label>
-        <div class="inline"><input id="pair-code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="off" dir="ltr"><button class="primary">חיבור</button></div>
-      </form>
+      <button type="button" class="primary" id="google-signin">התחברות עם Google</button>
       <div class="inline" id="sync-actions" hidden><button type="button" id="sync-now">סנכרון עכשיו</button><button type="button" id="disconnect">ניתוק</button></div>
     </section>
   </dialog>

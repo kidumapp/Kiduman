@@ -4,7 +4,7 @@ import {bundledPrayer, displayPrayerRow, loadSiddurCalendar, prayerClock, prayer
 import {accentedQuotes, prayerLinks, sectionCommentaries, sourcesForRow} from './siddur-sources.mjs?v=5'
 import {readerIcon} from './reader-icons.mjs?v=5'
 import {api, calendar, fingerprint, keys, localDate, read, remove, text, write} from './data.mjs?v=5'
-import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, pair, queue, remote, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=7'
+import {addressFor, browserTasks, completeTask, connection, createReminder, disconnect, finishSignIn, queue, remote, startSignIn, studyId, syncedPrograms, syncedStudies, synchronize} from './sync.mjs?v=8'
 
 import {applyDesign, defaults, fonts, readFields, readingAddress, readingText, searchText, watchSystemTheme} from './reader-ui.mjs?v=8'
 
@@ -359,8 +359,8 @@ async function tasks(ticket, date = localDate(zone())) {
   const tasks = await browserTasks()
   if (ticket !== revision) return
   if (!tasks) {
-    view.append(node('p', 'כדי לסמן ביצוע, צמד את הדפדפן עם קוד ממסך צימוד וסנכרון בטלפון.'))
-    view.append(button('צימוד וסנכרון', () => $('#prefs').click()))
+    view.append(node('p', 'כדי לראות ולסמן משימות, התחבר עם אותו חשבון Google כמו בטלפון.'))
+    view.append(button('התחברות וסנכרון', () => $('#prefs').click()))
     return
   }
   const label = node('label', 'תאריך ביצוע')
@@ -497,7 +497,7 @@ async function refreshReminders(ticket) {
   }
   container.replaceChildren()
   if (remote.error) container.append(node('p',remote.error.message,{role:'status'}))
-  else if (!remote.tasks) container.append(node('p','כדי לראות תזכורות מהאפליקציה, צמד את האתר עם קוד ממסך צימוד וסנכרון משימות בטלפון.'))
+  else if (!remote.tasks) container.append(node('p','כדי לראות תזכורות מהאפליקציה, התחבר בהגדרות עם אותו חשבון Google כמו בטלפון.'))
   if (list.childElementCount) container.append(list)
   else if (remote.tasks) container.append(node('p','אין תזכורות להצגה.'))
 }
@@ -541,8 +541,8 @@ async function syncedStudy(ticket, parameter) {
   const connected = await connection()
   if (ticket !== revision) return
   if (!connected) {
-    view.append(node('p', 'כדי לראות את הלימודים מהטלפון, פתח הגדרות וצמד את הדפדפן.'))
-    view.append(button('צימוד וסנכרון', () => $('#prefs').click()), link('קטלוג הלימוד היומי של ספריא','#daily'))
+    view.append(node('p', 'כדי לראות את הלימודים מהטלפון, התחבר בהגדרות עם אותו חשבון Google כמו בטלפון.'))
+    view.append(button('התחברות וסנכרון', () => $('#prefs').click()), link('קטלוג הלימוד היומי של ספריא','#daily'))
     return
   }
   const [allRecords, programs, hiddenIds] = await Promise.all([syncedStudies(),syncedPrograms(),read(hiddenCombinationsKey)])
@@ -2491,9 +2491,11 @@ async function saveDesign(property) {
 
 async function syncUI(message) {
   const linked = await connection()
-  $('#pair-form').hidden = Boolean(linked)
+  $('#google-signin').hidden = Boolean(linked?.google)
   $('#sync-actions').hidden = !linked
-  $('#sync-state').textContent = message || (linked ? 'הדפדפן מצומד לקידומן.' : 'חבר את הדפדפן כדי לסנכרן התקדמות בלימוד.')
+  $('#sync-state').textContent = message || (linked?.google ? 'מחובר' + (linked.email ? ' · ' + linked.email : '') + '.'
+    : linked ? 'הדפדפן מחובר בקוד ישן, והסנכרון ממשיך. אפשר להתחבר עם Google במקומו.'
+      : 'התחבר עם אותו חשבון Google כמו בטלפון, והקריאה והמשימות יסתנכרנו.')
 }
 
 function syncNow() {
@@ -2535,19 +2537,13 @@ $('#prefs').onclick = () => {
   settings.showModal()
   protect(syncUI)
 }
-$('#pair-form').onsubmit = event => {
-  event.preventDefault()
-  protect(async () => {
-    const input = $('#pair-code')
-    const code = input.value.trim()
-    const submit = event.currentTarget.querySelector('button')
-    submit.disabled = true
-    try { await pair(code); input.value = '' } catch (error) { await syncUI(error.message); return }
-    finally { submit.disabled = false }
-    await syncNow()
-    if (location.hash === '#continue' || reader && !reader.viewed) await show()
-  })
-}
+$('#google-signin').onclick = event => protect(async () => {
+  const control = event.currentTarget
+  control.disabled = true
+  await syncUI('עובר להתחברות עם Google…')
+  try { await startSignIn() } catch (error) { await syncUI(error.message); control.disabled = false }
+})
+window.addEventListener('pageshow', () => { $('#google-signin').disabled = false })
 $('#sync-now').onclick = () => protect(async () => {
   await syncNow()
   if (location.hash === '#continue' || reader && !reader.viewed) await show()
@@ -2598,6 +2594,10 @@ document.addEventListener('visibilitychange', () => {
 })
 navigator.serviceWorker?.register('./sw.js').catch(() => {})
 applyPreferences()
+// Before routing: the address may carry Google's reply instead of a page name.
+await finishSignIn().then(async connected => {
+  if (connected) { settings.showModal(); await syncUI() }
+}, async error => { settings.showModal(); await syncUI(error.message) })
 setInterval(() => protect(checkReminders),15000)
 startAutomaticSync()
 await protect(() => show(false))
